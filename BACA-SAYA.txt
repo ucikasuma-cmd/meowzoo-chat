@@ -1,0 +1,53 @@
+MEOWZOO CHAT — pembaca chat YouTube + TikTok (Rust) + overlay OBS
+=================================================================
+
+ISI FOLDER
+  src\            kode Rust aplikasi (egui)
+  helper\         helper kecil Node.js untuk chat TikTok
+  logos\          taruh youtube.png & tiktok.png di sini
+  build.bat       sekali klik untuk build .exe
+
+PERSIAPAN (sekali saja)
+1. Install Rust dari https://rustup.rs
+   Saat installer minta "Visual Studio C++ Build Tools", ikuti saja (pilih default).
+2. Install Node.js versi LTS dari https://nodejs.org (dipakai untuk TikTok).
+3. Buat API key YouTube Data API v3 di Google Cloud Console (gratis).
+4. Double-click build.bat. Hasilnya ada di folder dist\:
+     dist\meowzoo-chat.exe
+     dist\helper\
+     dist\logos\
+   Folder helper dan logos harus selalu satu folder dengan .exe.
+5. (Opsional) Taruh logo resmi di dist\logos (lihat file di sana).
+
+SETIAP MAU LIVE
+1. Mulai live di YouTube dan TikTok.
+2. Buka meowzoo-chat.exe, klik ⚙ (Pengaturan).
+3. YouTube: tempel link live hari ini, isi API key (cukup sekali), klik Sambungkan.
+   TikTok: cek username, klik Sambungkan.
+   Pertama kali menyambung TikTok, aplikasi memasang helper otomatis (±1 menit).
+4. Titik hijau di bawah = tersambung, angka di sebelahnya = jumlah penonton.
+
+FITUR
+  📌  jendela selalu di atas (enak ditaruh di atas game)
+  🔍  cari chat berdasarkan nama atau isi
+  🗑  bersihkan chat (overlay ikut bersih)
+  Semua / YouTube / TikTok  filter platform
+  Warna baris: emas = Super Chat / gift, hijau = member baru, biru = moderator
+
+OVERLAY OBS
+  Selama aplikasi terbuka, overlay tersedia di http://localhost:3000/
+  OBS: Sources → + → Browser → URL di atas, ukuran 1080 × 1920
+  Opsi URL: ?side=right  ?max=6  ?fade=20 (0 = tidak hilang)  ?demo=1
+  Contoh: http://localhost:3000/?side=right&max=6
+
+COBA TAMPILAN TANPA LIVE
+  Buka CMD di folder dist lalu ketik:  meowzoo-chat.exe --demo
+
+CATATAN
+- Chat YouTube dicek tiap ±5 detik dan penonton tiap 30 detik, supaya kuota API cukup.
+- TikTok tidak punya API chat resmi, jadi helper memakai library tidak resmi
+  (tiktok-live-connector). Kalau TikTok gagal tersambung terus, hapus folder
+  dist\helper\node_modules lalu sambungkan lagi supaya versi terbaru terpasang.
+- Kalau sering kena batas, daftar API key gratis di eulerstream.com dan isi
+  "euler_api_key" di config.json (file ini dibuat otomatis di samping .exe).
+- Port overlay bisa diganti lewat "overlay_port" di config.json.

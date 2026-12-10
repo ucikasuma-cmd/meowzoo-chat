@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Meowzoo Chat Overlay</title>
+<!--
+  OBS: Sources → + → Browser → URL: http://localhost:3000/  (aplikasi Meowzoo Chat harus terbuka)
+  Ukuran untuk live vertikal: 1080 × 1920
+  Opsi URL: ?demo=1  ?side=right  ?max=8  ?fade=30 (0 = tidak hilang)
+-->
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap');
+  /* font diambil online; kalau offline memakai font sistem */
+  :root{ --blue:#3fa9ff; --blue-dark:#1b6fd1; --pink:#ff6fb5; --gold:#ffc83d; --card:rgba(10,18,40,.8);
+         --yt:#ff0033; --yt-dark:#a8001f; --tt:#25f4ee; --tt2:#fe2c55; }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:transparent;overflow:hidden;width:100%;height:100%}
+  body{font-family:'Baloo 2',system-ui,sans-serif;color:#fff}
+  #chat{position:absolute;bottom:40px;left:40px;width:640px;max-width:calc(100% - 80px);display:flex;flex-direction:column;gap:14px}
+  body.right #chat{left:auto;right:40px;align-items:flex-end}
+
+  .msg{position:relative;display:flex;gap:14px;align-items:flex-start;max-width:100%;
+       background:var(--card);border:3px solid var(--c);border-radius:22px 22px 22px 6px;
+       padding:12px 18px 14px 12px;box-shadow:0 6px 0 var(--cd),0 10px 24px rgba(0,0,0,.35);
+       animation:pop .45s cubic-bezier(.2,1.6,.4,1) both}
+  body.right .msg{border-radius:22px 22px 6px 22px}
+  .msg.youtube{--c:var(--yt);--cd:var(--yt-dark)}
+  .msg.tiktok{--c:var(--tt);--cd:var(--tt2)}
+  .msg.out{animation:out .5s ease forwards}
+
+  .av-wrap{position:relative;flex:none;width:58px;height:58px}
+  .avatar{width:58px;height:58px;border-radius:50%;border:3px solid #fff;object-fit:cover;background:var(--blue-dark)}
+  /* Logo platform: kecil di pojok avatar */
+  .plat{position:absolute;right:-8px;bottom:-6px;width:30px;height:30px;border-radius:50%;
+        background:#fff;display:grid;place-items:center;border:2px solid var(--c);overflow:hidden}
+  .plat img{width:22px;height:22px;object-fit:contain}
+  .plat .txt{font-size:11px;font-weight:800;color:#111}
+
+  .body{min-width:0}
+  .name{font-weight:800;font-size:26px;line-height:1.1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--blue)}
+  .tag{display:inline-flex;align-items:center;gap:5px;font-size:15px;padding:2px 10px 2px 6px;border-radius:99px;background:var(--c);color:#fff}
+  .tiktok .tag{background:#111;color:#fff;box-shadow:-2px 0 0 var(--tt),2px 0 0 var(--tt2)}
+  .tag img{height:16px;width:auto}
+  .badge{font-size:15px;padding:2px 10px;border-radius:99px;background:#fff;color:#111}
+  .text{font-weight:600;font-size:28px;line-height:1.25;overflow-wrap:anywhere}
+  .cmd{background:var(--gold);color:#222;padding:0 8px;border-radius:8px}
+
+  .owner .name{color:var(--gold)} .mod .name{color:#5be37a} .member .name{color:var(--pink)}
+  .donation{background:linear-gradient(135deg,rgba(255,111,181,.92),rgba(63,169,255,.92))}
+  .donation .name{color:#fff}
+  .amount{background:#fff;color:#d62e7c;font-size:20px;padding:2px 12px;border-radius:99px}
+  .event .text{color:#bfe3ff;font-style:italic}
+
+  #status{position:absolute;top:20px;left:20px;font-size:18px;background:rgba(0,0,0,.6);padding:6px 14px;border-radius:12px;display:none}
+  @keyframes pop{from{opacity:0;transform:translateY(30px) scale(.8)}to{opacity:1;transform:none}}
+  @keyframes out{to{opacity:0;transform:translateX(-40px)}}
+  body.right .msg.out{animation-name:outR}
+  @keyframes outR{to{opacity:0;transform:translateX(40px)}}
+</style>
+</head>
+<body>
+<div id="status"></div>
+<div id="chat"></div>
+<script>
+const P = new URLSearchParams(location.search);
+const MAX = +(P.get('max') || 8), FADE = +(P.get('fade') || 30), DEMO = P.get('demo') === '1';
+if (P.get('side') === 'right') document.body.classList.add('right');
+const chat = document.getElementById('chat'), statusEl = document.getElementById('status');
+const seen = new Set();
+
+// Logo dari folder public/logos (youtube.png & tiktok.png). Kalau file belum ada, muncul label teks.
+const PLATFORM = {
+  youtube: { label: 'YouTube', short: 'YT', logo: 'logos/youtube.png' },
+  tiktok:  { label: 'TikTok',  short: 'TT', logo: 'logos/tiktok.png' },
+};
+const logoOk = {};
+for (const [k, p] of Object.entries(PLATFORM)) {
+  const i = new Image(); i.onload = () => logoOk[k] = true; i.onerror = () => logoOk[k] = false; i.src = p.logo;
+}
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const format = t => esc(t).replace(/(^|\s)(![a-z0-9_]+)/gi, '$1<span class="cmd">$2</span>');
+
+function addMessage(m){
+  if (m.id) { if (seen.has(m.id)) return; seen.add(m.id); if (seen.size > 2000) seen.clear(); }
+  const p = PLATFORM[m.platform] || PLATFORM.youtube;
+  const hasLogo = logoOk[m.platform];
+  const el = document.createElement('div');
+  el.className = ['msg', m.platform, m.type, m.owner && 'owner', m.mod && 'mod', m.member && 'member'].filter(Boolean).join(' ');
+  const badge = m.owner ? '<span class="badge">🎮 Streamer</span>' : m.mod ? '<span class="badge">🛡️ Mod</span>' : m.member ? '<span class="badge">💎 Member</span>' : '';
+  const amount = m.amount && m.platform === 'youtube' ? `<span class="amount">${esc(m.amount)}</span>` : '';
+  const logoHtml = hasLogo ? `<img src="${p.logo}" alt="">` : `<span class="txt">${p.short}</span>`;
+  const avatar = m.avatar ? `<img class="avatar" src="${esc(m.avatar)}" referrerpolicy="no-referrer" onerror="this.removeAttribute('src')">` : `<div class="avatar"></div>`;
+  el.innerHTML = `
+    <div class="av-wrap">${avatar}<div class="plat">${logoHtml}</div></div>
+    <div class="body">
+      <div class="name">${esc(m.name)} <span class="tag">${hasLogo ? `<img src="${p.logo}" alt="">` : ''}${p.label}</span> ${badge} ${amount}</div>
+      <div class="text">${format(m.text)}</div>
+    </div>`;
+  chat.appendChild(el);
+  while (chat.children.length > MAX) chat.firstElementChild.remove();
+  if (FADE > 0) setTimeout(() => { if (!el.isConnected) return; el.classList.add('out'); setTimeout(() => el.remove(), 500); }, FADE * 1000);
+}
+const showStatus = t => { statusEl.textContent = t; statusEl.style.display = t ? 'block' : 'none'; };
+
+function connect(){
+  const es = new EventSource('/events');
+  es.onopen = () => showStatus('');
+  es.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.kind === 'chat') {
+      const m = d.msg;
+      addMessage({ platform: m.platform, type: m.kind === 'chat' ? 'chat' : (m.kind === 'donation' ? 'donation' : 'event'),
+        name: m.name, text: m.text, amount: m.amount, owner: m.owner, mod: m.moderator, member: m.member });
+    }
+    if (d.kind === 'clear') chat.innerHTML = '';
+  };
+  es.onerror = () => showStatus('⚠️ Aplikasi Meowzoo Chat belum dibuka');
+}
+
+function demo(){
+  const yt = ['RobloxKing99','NayaGaming','DimasProPlayer','AlyaCute'], tk = ['kucingoren.id','budi_noob','zeta.valo','mia_mabar'];
+  const lines = ['halo kak Meowzoo!! 👋','!request main Doors dong','kak boleh ikut mabar?','!vote 2','GG kak 🔥','dari Bandung hadir','wkwkwk lucu banget','!mabar','avatarnya keren kak 💙'];
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  addMessage({ platform:'youtube', name:'Meowzoo', text:'FUN IS FUM & Kuy Mabar Bareng Guys! 🎮', owner:true });
+  let i = 0;
+  (function tick(){
+    const isTT = Math.random() < .5, r = Math.random();
+    const m = { id:'d'+(i++), platform: isTT ? 'tiktok' : 'youtube', name: pick(isTT ? tk : yt), text: pick(lines), type:'chat' };
+    if (!isTT && r > .88) m.mod = true;
+    if (!isTT && r < .06) { m.type = 'donation'; m.amount = 'Rp20.000'; }
+    if (isTT && r < .08) { m.type = 'donation'; m.text = 'kirim Rose ×5 🎁'; }
+    if (isTT && r > .92) { m.type = 'event'; m.text = 'baru follow! 💙'; }
+    addMessage(m);
+    setTimeout(tick, 1400 + Math.random() * 1800);
+  })();
+}
+// Tunggu cek logo sebentar sebelum mulai
+setTimeout(() => DEMO ? demo() : connect(), 300);
+</script>
+</body>
+</html>
