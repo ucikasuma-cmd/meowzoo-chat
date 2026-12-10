@@ -1,0 +1,34 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Siapkan folder aplikasi
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/release/meowzoo-chat.exe dist/
+          Copy-Item -Recurse helper dist/helper
+          Copy-Item -Recurse logos dist/logos
+          Copy-Item BACA-SAYA.txt dist/
+
+      - name: Upload hasil build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Meowzoo-Chat-Windows
+          path: dist/
