@@ -2,6 +2,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")] // tanpa jendela CMD di Windows
 
 mod config;
+mod float;
 mod model;
 mod overlay;
 mod tiktok;
@@ -31,7 +32,8 @@ fn main() -> eframe::Result {
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Meowzoo Chat")
         .with_inner_size([460.0, 720.0])
-        .with_min_inner_size([320.0, 300.0]);
+        .with_min_inner_size([220.0, 160.0])
+        .with_transparent(true); // perlu untuk mode chat di atas game
     if cfg.always_on_top {
         viewport = viewport.with_always_on_top();
     }
@@ -66,6 +68,12 @@ struct App {
     filter: Option<Platform>,
     logos: [Option<egui::TextureHandle>; 2],
     overlay_status: String,
+    // Mode chat di atas game
+    float_mode: bool,
+    locked: bool,
+    lock_time: std::time::Instant,
+    normal_size: Option<egui::Vec2>,
+    hotkey: Arc<AtomicBool>,
 }
 
 impl App {
@@ -75,7 +83,7 @@ impl App {
         let hub = Hub::new(tx, cc.egui_ctx.clone());
 
         let overlay_status = match overlay::start(cfg.overlay_port, hub.overlay_clients()) {
-            Ok(()) => format!("http://localhost:{}/", cfg.overlay_port),
+            Ok(port) => format!("http://localhost:{port}/"),
             Err(e) => format!("Overlay mati: {e}"),
         };
         let logos = [
@@ -87,7 +95,8 @@ impl App {
             start_demo(hub.clone());
         }
         let show_settings = !demo && (cfg.youtube_api_key.is_empty() || cfg.youtube_video.is_empty());
-        Self {
+        let start_float = std::env::args().any(|a| a == "--float");
+        let mut app = Self {
             cfg,
             hub,
             rx,
@@ -102,7 +111,16 @@ impl App {
             filter: None,
             logos,
             overlay_status,
+            float_mode: false,
+            locked: false,
+            lock_time: std::time::Instant::now(),
+            normal_size: None,
+            hotkey: float::start_hotkey(cc.egui_ctx.clone()),
+        };
+        if start_float {
+            app.enter_float(&cc.egui_ctx);
         }
+        app
     }
 
     fn connect_youtube(&mut self) {
@@ -187,6 +205,9 @@ impl App {
                     self.show_settings = !self.show_settings;
                 }
                 ui.add_space(4.0);
+                if icon_button(ui, "🗗", false, "Mode chat di atas game (transparan)").clicked() {
+                    self.enter_float(ui.ctx());
+                }
                 if icon_button(ui, "🗑", false, "Bersihkan chat (juga di overlay)").clicked() {
                     self.msgs.clear();
                     self.hub.overlay_send(&serde_json::json!({ "kind": "clear" }));
@@ -387,8 +408,16 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0, 0.0, 0.0, 0.0] // latar transparan; mode biasa menggambar latarnya sendiri
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.drain_events();
+        if self.float_mode {
+            self.float_ui(ui);
+            return;
+        }
 
         egui::Panel::top("toolbar")
             .frame(egui::Frame::new().fill(PANEL).inner_margin(Margin::symmetric(10, 8)))

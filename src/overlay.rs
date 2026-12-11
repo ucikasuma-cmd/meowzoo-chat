@@ -7,15 +7,18 @@ use std::sync::{Arc, Mutex};
 
 const OVERLAY_HTML: &str = include_str!("../assets/overlay.html");
 
-pub fn start(port: u16, clients: Arc<Mutex<Vec<TcpStream>>>) -> Result<(), String> {
-    let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| format!("Port {port} dipakai: {e}"))?;
+/// Coba port yang diatur; kalau sedang dipakai program lain, coba port berikutnya (sampai +10).
+pub fn start(port: u16, clients: Arc<Mutex<Vec<TcpStream>>>) -> Result<u16, String> {
+    let (listener, port) = (port..=port.saturating_add(10))
+        .find_map(|p| TcpListener::bind(("127.0.0.1", p)).ok().map(|l| (l, p)))
+        .ok_or_else(|| format!("port {port}-{} semuanya sedang dipakai", port.saturating_add(10)))?;
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let clients = clients.clone();
             std::thread::spawn(move || handle(stream, clients));
         }
     });
-    Ok(())
+    Ok(port)
 }
 
 fn handle(mut stream: TcpStream, clients: Arc<Mutex<Vec<TcpStream>>>) {

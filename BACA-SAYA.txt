@@ -34,6 +34,19 @@ FITUR
   Semua / YouTube / TikTok  filter platform
   Warna baris: emas = Super Chat / gift, hijau = member baru, biru = moderator
 
+CHAT DI ATAS GAME (seperti overlay transparan)
+  Klik tombol 🗗 di kanan atas aplikasi.
+  - Geser jendela: tahan "⠿ Chat" lalu geser
+  - Ubah ukuran: tarik segitiga kuning di pojok kanan bawah
+  - Slider: atur transparansi latar chat (0-100%)
+  - 🔒 Kunci: chat jadi "tembus klik", mouse langsung ke game
+  - Buka kunci: tekan Ctrl+Shift+L (bisa sambil main game)
+  - ✕: kembali ke tampilan biasa
+  Game harus memakai mode "Windowed" atau "Borderless / Windowed Fullscreen".
+  Di mode "Fullscreen" eksklusif, jendela apa pun tidak bisa tampil di atas game.
+  Kalau Ctrl+Shift+L tidak bekerja saat terkunci: klik kanan ikon Meowzoo Chat di
+  taskbar → Close window, lalu buka lagi (aplikasi selalu mulai tanpa kunci).
+
 OVERLAY OBS
   Selama aplikasi terbuka, overlay tersedia di http://localhost:3000/
   OBS: Sources → + → Browser → URL di atas, ukuran 1080 × 1920
@@ -50,4 +63,5 @@ CATATAN
   dist\helper\node_modules lalu sambungkan lagi supaya versi terbaru terpasang.
 - Kalau sering kena batas, daftar API key gratis di eulerstream.com dan isi
   "euler_api_key" di config.json (file ini dibuat otomatis di samping .exe).
-- Port overlay bisa diganti lewat "overlay_port" di config.json.
+- Kalau port 3000 sedang dipakai, aplikasi otomatis memakai 3001, 3002, dst.
+  Alamat yang benar selalu tertulis di ⚙ Pengaturan bagian Overlay OBS.

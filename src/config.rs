@@ -10,6 +10,8 @@ pub struct Config {
     pub euler_api_key: String,
     pub overlay_port: u16,
     pub always_on_top: bool,
+    pub float_opacity: f32,
+    pub float_size: [f32; 2],
 }
 
 impl Default for Config {
@@ -21,6 +23,8 @@ impl Default for Config {
             euler_api_key: String::new(),
             overlay_port: 3000,
             always_on_top: false,
+            float_opacity: 0.78,
+            float_size: [380.0, 460.0],
         }
     }
 }
