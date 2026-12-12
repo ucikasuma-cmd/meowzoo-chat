@@ -74,6 +74,7 @@ struct App {
     lock_time: std::time::Instant,
     normal_size: Option<egui::Vec2>,
     hotkey: Arc<AtomicBool>,
+    hwnd: Option<isize>,
 }
 
 impl App {
@@ -116,6 +117,7 @@ impl App {
             lock_time: std::time::Instant::now(),
             normal_size: None,
             hotkey: float::start_hotkey(cc.egui_ctx.clone()),
+            hwnd: window_hwnd(cc),
         };
         if start_float {
             app.enter_float(&cc.egui_ctx);
@@ -573,6 +575,15 @@ fn start_demo(hub: Hub) {
             std::thread::sleep(std::time::Duration::from_millis(900));
         }
     });
+}
+
+/// HWND jendela utama (khusus Windows), dipakai untuk menyembunyikan chat dari OBS.
+fn window_hwnd(cc: &eframe::CreationContext<'_>) -> Option<isize> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match cc.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Win32(w) => Some(w.hwnd.get()),
+        _ => None,
+    }
 }
 
 fn format_thousands(n: u64) -> String {

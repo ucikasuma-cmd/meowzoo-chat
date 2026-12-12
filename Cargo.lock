@@ -1498,6 +1498,7 @@ dependencies = [
  "eframe",
  "egui",
  "image",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "ureq",

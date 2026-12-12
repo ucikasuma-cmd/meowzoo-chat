@@ -42,6 +42,10 @@ CHAT DI ATAS GAME (seperti overlay transparan)
   - 🔒 Kunci: chat jadi "tembus klik", mouse langsung ke game
   - Buka kunci: tekan Ctrl+Shift+L (bisa sambil main game)
   - ✕: kembali ke tampilan biasa
+  - 🙈 / 👁: sembunyikan / tampilkan jendela chat di OBS.
+      🙈 (bawaan) = penonton TIDAK melihat jendela chat, walaupun OBS memakai
+      Display Capture. 👁 = jendela chat ikut terekam dan terlihat penonton.
+      Fitur ini butuh Windows 10 versi 2004 atau lebih baru.
   Game harus memakai mode "Windowed" atau "Borderless / Windowed Fullscreen".
   Di mode "Fullscreen" eksklusif, jendela apa pun tidak bisa tampil di atas game.
   Kalau Ctrl+Shift+L tidak bekerja saat terkunci: klik kanan ikon Meowzoo Chat di

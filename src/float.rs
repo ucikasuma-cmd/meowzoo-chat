@@ -40,6 +40,30 @@ pub fn start_hotkey(ctx: egui::Context) -> Arc<AtomicBool> {
     flag
 }
 
+/// Sembunyikan jendela dari semua perekam layar (OBS Display Capture, screenshot, dll).
+/// Butuh Windows 10 versi 2004 atau lebih baru. Return true kalau berhasil.
+pub fn set_hidden_from_capture(hwnd: Option<isize>, hide: bool) -> bool {
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn SetWindowDisplayAffinity(hwnd: isize, affinity: u32) -> i32;
+        }
+        const WDA_NONE: u32 = 0x00;
+        const WDA_EXCLUDEFROMCAPTURE: u32 = 0x11;
+        if let Some(h) = hwnd {
+            let mode = if hide { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+            return unsafe { SetWindowDisplayAffinity(h, mode) } != 0;
+        }
+        false
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (hwnd, hide);
+        false
+    }
+}
+
 impl App {
     pub fn enter_float(&mut self, ctx: &egui::Context) {
         self.normal_size = ctx.input(|i| i.viewport().inner_rect.map(|r| r.size()));
@@ -48,6 +72,7 @@ impl App {
         ctx.send_viewport_cmd(ViewportCommand::Decorations(false));
         ctx.send_viewport_cmd(ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(egui::vec2(self.cfg.float_size[0], self.cfg.float_size[1])));
+        set_hidden_from_capture(self.hwnd, self.cfg.hide_from_capture);
     }
 
     fn exit_float(&mut self, ctx: &egui::Context) {
@@ -56,6 +81,7 @@ impl App {
         }
         self.float_mode = false;
         self.locked = false;
+        set_hidden_from_capture(self.hwnd, false);
         ctx.send_viewport_cmd(ViewportCommand::MousePassthrough(false));
         ctx.send_viewport_cmd(ViewportCommand::Decorations(true));
         let level = if self.cfg.always_on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
@@ -152,6 +178,18 @@ impl App {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button("✕").on_hover_text("Kembali ke tampilan biasa").clicked() {
                             self.exit_float(ctx);
+                        }
+                        let hidden = self.cfg.hide_from_capture;
+                        let eye = if hidden { RichText::new("🙈").color(ACCENT) } else { RichText::new("👁").color(Color32::WHITE) };
+                        let tip = if hidden {
+                            "Tersembunyi dari OBS: penonton TIDAK melihat jendela chat ini. Klik untuk menampilkan."
+                        } else {
+                            "Terlihat di OBS: jendela chat ini ikut terekam Display Capture. Klik untuk menyembunyikan."
+                        };
+                        if ui.button(eye).on_hover_text(tip).clicked() {
+                            self.cfg.hide_from_capture = !hidden;
+                            set_hidden_from_capture(self.hwnd, self.cfg.hide_from_capture);
+                            self.cfg.save();
                         }
                         if ui
                             .button("🔒 Kunci")

@@ -12,6 +12,7 @@ pub struct Config {
     pub always_on_top: bool,
     pub float_opacity: f32,
     pub float_size: [f32; 2],
+    pub hide_from_capture: bool,
 }
 
 impl Default for Config {
@@ -25,6 +26,7 @@ impl Default for Config {
             always_on_top: false,
             float_opacity: 0.78,
             float_size: [380.0, 460.0],
+            hide_from_capture: true,
         }
     }
 }
