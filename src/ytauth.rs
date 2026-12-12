@@ -193,6 +193,7 @@ pub struct SendArgs {
     pub client_secret: String,
     pub refresh_token: String,
     pub chat_id: Option<String>,
+    pub video_id: Option<String>,
     pub text: String,
 }
 
@@ -202,9 +203,28 @@ pub fn send(hub: Hub, a: SendArgs, cache: TokenCache) {
             if a.refresh_token.is_empty() {
                 return Err("Belum login Google (⚙ → Kirim komentar)".into());
             }
-            let chat_id = a.chat_id.ok_or("YouTube belum tersambung ke live")?;
             let agent = agent();
             let tok = access_token(&agent, &a.client_id, &a.client_secret, &a.refresh_token, &cache)?;
+            // Mode tanpa API tidak punya liveChatId, jadi cari dulu dari ID video
+            let chat_id = match a.chat_id {
+                Some(c) => c,
+                None => {
+                    let vid = a.video_id.ok_or("YouTube belum tersambung ke live")?;
+                    let mut r = agent
+                        .get(&format!("https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails&id={vid}"))
+                        .header("Authorization", format!("Bearer {tok}"))
+                        .call()
+                        .map_err(|e| format!("Gagal menghubungi YouTube: {e}"))?;
+                    let v: Value = r.body_mut().read_json().map_err(|e| e.to_string())?;
+                    if let Some(e) = api_error(&v) {
+                        return Err(e);
+                    }
+                    v["items"][0]["liveStreamingDetails"]["activeLiveChatId"]
+                        .as_str()
+                        .ok_or("Live chat belum aktif")?
+                        .to_string()
+                }
+            };
             let body = serde_json::json!({
                 "snippet": {
                     "liveChatId": chat_id,

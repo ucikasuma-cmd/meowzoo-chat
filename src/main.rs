@@ -81,6 +81,7 @@ struct App {
     focus_compose: bool,
     send_status: Option<(String, bool, std::time::Instant)>,
     yt_chat_id: youtube::ChatIdSlot,
+    yt_video: youtube::VideoSlot,
     yt_token: ytauth::TokenCache,
     yt_logging_in: bool,
     bot_only: bool,
@@ -105,7 +106,7 @@ impl App {
         if demo {
             start_demo(hub.clone());
         }
-        let show_settings = !demo && (cfg.youtube_api_key.is_empty() || cfg.youtube_video.is_empty());
+        let show_settings = !demo && cfg.youtube_video.trim().is_empty();
         let start_float = std::env::args().any(|a| a == "--float");
         let mut app = Self {
             cfg,
@@ -132,6 +133,7 @@ impl App {
             focus_compose: false,
             send_status: None,
             yt_chat_id: Arc::new(Mutex::new(None)),
+            yt_video: Arc::new(Mutex::new(None)),
             yt_token: Arc::new(Mutex::new(None)),
             yt_logging_in: false,
             bot_only: false,
@@ -139,6 +141,15 @@ impl App {
         };
         if start_float {
             app.enter_float(&cc.egui_ctx);
+        }
+        // Sambung otomatis saat aplikasi dibuka
+        if !demo {
+            if youtube::parse_handle(&app.cfg.youtube_video).is_some() && !app.cfg.youtube_video.contains("watch?v=") {
+                app.connect_youtube();
+            }
+            if !app.cfg.tiktok_username.trim().is_empty() {
+                app.connect_tiktok();
+            }
         }
         app
     }
@@ -151,6 +162,7 @@ impl App {
             self.cfg.youtube_api_key.trim().to_string(),
             self.cfg.youtube_video.trim().to_string(),
             self.yt_chat_id.clone(),
+            self.yt_video.clone(),
         ));
     }
     fn stop_youtube(&mut self) {
@@ -253,6 +265,7 @@ impl App {
                     client_secret: self.cfg.youtube_client_secret.trim().to_string(),
                     refresh_token: self.cfg.youtube_refresh_token.clone(),
                     chat_id: self.yt_chat_id.lock().unwrap().clone(),
+                    video_id: self.yt_video.lock().unwrap().clone(),
                     text: text.clone(),
                 },
                 self.yt_token.clone(),
@@ -374,9 +387,9 @@ impl App {
                 ui.set_width(ui.available_width());
                 // YouTube
                 platform_heading(ui, Platform::Youtube, &self.yt);
-                ui.label(RichText::new("Link / ID video live (ganti tiap live)").color(MUTED).size(12.0));
-                ui.add(egui::TextEdit::singleline(&mut self.cfg.youtube_video).hint_text("https://youtube.com/live/...").desired_width(f32::INFINITY));
-                ui.label(RichText::new("YouTube Data API key").color(MUTED).size(12.0));
+                ui.label(RichText::new("@handle channel (otomatis cari live) atau link live").color(MUTED).size(12.0));
+                ui.add(egui::TextEdit::singleline(&mut self.cfg.youtube_video).hint_text("@meowzoo01").desired_width(f32::INFINITY));
+                ui.label(RichText::new("YouTube Data API key (opsional, cadangan kalau mode tanpa API gagal)").color(MUTED).size(12.0));
                 ui.add(egui::TextEdit::singleline(&mut self.cfg.youtube_api_key).password(true).desired_width(f32::INFINITY));
                 ui.horizontal(|ui| {
                     if ui.button("Sambungkan").clicked() {

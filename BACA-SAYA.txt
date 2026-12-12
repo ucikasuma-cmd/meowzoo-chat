@@ -94,3 +94,10 @@ CATATAN
   "euler_api_key" di config.json (file ini dibuat otomatis di samping .exe).
 - Kalau port 3000 sedang dipakai, aplikasi otomatis memakai 3001, 3002, dst.
   Alamat yang benar selalu tertulis di ⚙ Pengaturan bagian Overlay OBS.
+
+YOUTUBE TANPA API (mulai versi ini)
+  - Chat YouTube dibaca langsung dari halaman chat YouTube: tidak memakai kuota API.
+  - Isi kolom YouTube dengan @meowzoo01. Aplikasi menyambung sendiri saat dibuka,
+    menunggu sampai kamu live, dan pindah sendiri ke live berikutnya.
+  - API key tetap dipakai sebagai cadangan kalau cara tanpa API gagal
+    (kuota API 10.000/hari, reset sekitar jam 15:00 WIB).
