@@ -412,13 +412,20 @@ impl App {
                     if self.cfg.youtube_refresh_token.is_empty() {
                         let label = if self.yt_logging_in { "Menunggu login di browser..." } else { "Login Google" };
                         if ui.add_enabled(!self.yt_logging_in, egui::Button::new(label)).clicked() {
-                            self.cfg.save();
-                            self.yt_logging_in = true;
-                            ytauth::login(
-                                self.hub.clone(),
-                                self.cfg.youtube_client_id.trim().to_string(),
-                                self.cfg.youtube_client_secret.trim().to_string(),
-                            );
+                            let id = self.cfg.youtube_client_id.trim().to_string();
+                            let secret = self.cfg.youtube_client_secret.trim().to_string();
+                            if id.starts_with("GOCSPX-") || secret.ends_with(".apps.googleusercontent.com") {
+                                self.set_status("Client ID dan Client Secret tertukar. Client ID berakhiran .apps.googleusercontent.com, Secret diawali GOCSPX-".into(), false);
+                            } else if !id.ends_with(".apps.googleusercontent.com") {
+                                self.set_status("Client ID harus berakhiran .apps.googleusercontent.com".into(), false);
+                            } else {
+                                self.cfg.save();
+                                self.yt_logging_in = true;
+                                ytauth::login(self.hub.clone(), id, secret);
+                            }
+                        }
+                        if self.yt_logging_in && ui.small_button("Batal").clicked() {
+                            self.yt_logging_in = false;
                         }
                     } else {
                         ui.label(RichText::new(format!("✅ Login sebagai {}", self.cfg.youtube_account)).color(Color32::from_rgb(0x6d, 0xd6, 0x8a)));
