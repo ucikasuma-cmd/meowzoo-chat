@@ -511,6 +511,16 @@ impl App {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(RichText::new(format!("{} pesan", self.msgs.len())).color(MUTED).size(11.0));
+                ui.add_space(8.0);
+                // Alamat overlay OBS selalu terlihat; klik untuk menyalin
+                let url = self.overlay_status.clone();
+                let link = ui
+                    .add(egui::Label::new(RichText::new(format!("OBS: {url}")).color(ACCENT).size(11.0)).sense(egui::Sense::click()))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text("Klik untuk menyalin alamat overlay OBS (Browser Source)");
+                if link.clicked() {
+                    ui.ctx().copy_text(url);
+                }
             });
         });
     }
