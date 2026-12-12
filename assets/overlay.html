@@ -78,6 +78,16 @@ for (const [k, p] of Object.entries(PLATFORM)) {
   const i = new Image(); i.onload = () => logoOk[k] = true; i.onerror = () => logoOk[k] = false; i.src = p.logo;
 }
 
+// Warna tiap penonton (sama dengan aplikasi). ?color=0 untuk mematikan.
+const COLORFUL = P.get('color') !== '0';
+const PALETTE = [[0x5b,0xa8,0xff],[0xff,0x7a,0x9c],[0x6d,0xd6,0x8a],[0xf2,0xa5,0x4a],[0xb3,0x8c,0xff],[0x4e,0xd8,0xd0],[0xf2,0xd0,0x4a],[0xff,0x8f,0x6b]];
+function userColor(name){
+  let h = 5381;
+  for (const b of new TextEncoder().encode(name)) h = (Math.imul(h, 33) ^ b) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+const tint = c => rgb(c.map(v => v + Math.floor((255 - v) * 0.55)));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const format = t => esc(t).replace(/(^|\s)(![a-z0-9_]+)/gi, '$1<span class="cmd">$2</span>');
 
@@ -94,8 +104,8 @@ function addMessage(m){
   el.innerHTML = `
     <div class="av-wrap">${avatar}<div class="plat">${logoHtml}</div></div>
     <div class="body">
-      <div class="name">${esc(m.name)} <span class="tag">${hasLogo ? `<img src="${p.logo}" alt="">` : ''}${p.label}</span> ${badge} ${amount}</div>
-      <div class="text">${format(m.text)}</div>
+      <div class="name" style="${COLORFUL && !m.owner ? `color:${rgb(userColor(m.name||''))}` : ''}">${esc(m.name)} <span class="tag">${hasLogo ? `<img src="${p.logo}" alt="">` : ''}${p.label}</span> ${badge} ${amount}</div>
+      <div class="text" style="${COLORFUL && m.type === 'chat' ? `color:${tint(userColor(m.name||''))}` : ''}">${format(m.text)}</div>
     </div>`;
   chat.appendChild(el);
   while (chat.children.length > MAX) chat.firstElementChild.remove();

@@ -25,6 +25,7 @@ pub struct Config {
     pub hide_bots_in_overlay: bool,
     pub send_youtube: bool,
     pub send_tiktok: bool,
+    pub colorful_text: bool,
 }
 
 impl Default for Config {
@@ -50,6 +51,7 @@ impl Default for Config {
             hide_bots_in_overlay: true,
             send_youtube: true,
             send_tiktok: false,
+            colorful_text: true,
         }
     }
 }

@@ -1,7 +1,7 @@
 //! Mode "chat di atas game": jendela transparan tanpa bingkai, selalu di atas,
 //! transparansi bisa diatur, bisa dikunci (klik tembus ke game), ukuran bisa diubah.
 use crate::model::*;
-use crate::{name_color, paint_platform_icon, App, ACCENT};
+use crate::{name_color, paint_platform_icon, text_tint, App, ACCENT};
 use eframe::egui::{self, Color32, CornerRadius, FontId, Margin, RichText, Stroke, TextFormat, ViewportCommand};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -134,7 +134,7 @@ impl App {
                         }
                         let start = self.msgs.len().saturating_sub(80);
                         for m in self.msgs.iter().skip(start) {
-                            float_row(ui, m, alpha, self.logos[m.platform as usize].as_ref());
+                            float_row(ui, m, alpha, self.logos[m.platform as usize].as_ref(), self.cfg.colorful_text);
                             ui.add_space(4.0);
                         }
                     });
@@ -215,7 +215,7 @@ fn hint(ui: &mut egui::Ui, text: &str) {
         });
 }
 
-fn float_row(ui: &mut egui::Ui, m: &ChatMsg, alpha: f32, logo: Option<&egui::TextureHandle>) {
+fn float_row(ui: &mut egui::Ui, m: &ChatMsg, alpha: f32, logo: Option<&egui::TextureHandle>, colorful: bool) {
     let a = (alpha.clamp(0.0, 1.0) * 235.0) as u8;
     let fill = match m.kind {
         Kind::Donation => Color32::from_rgba_unmultiplied(70, 52, 10, a.max(60)),
@@ -240,7 +240,14 @@ fn float_row(ui: &mut egui::Ui, m: &ChatMsg, alpha: f32, logo: Option<&egui::Tex
                 if let (Some(amount), Platform::Youtube) = (&m.amount, m.platform) {
                     job.append(&format!("[{amount}] "), 0.0, TextFormat::simple(FontId::proportional(15.0), ACCENT));
                 }
-                job.append(&m.text, 0.0, TextFormat::simple(FontId::proportional(15.0), Color32::WHITE));
+                let text_c = if m.bot {
+                    Color32::from_rgb(0xb8, 0xb0, 0xd8)
+                } else if colorful && m.kind == Kind::Chat {
+                    text_tint(&m.name)
+                } else {
+                    Color32::WHITE
+                };
+                job.append(&m.text, 0.0, TextFormat::simple(FontId::proportional(15.0), text_c));
                 job.wrap.max_width = ui.available_width();
                 ui.add(egui::Label::new(job).wrap());
             });

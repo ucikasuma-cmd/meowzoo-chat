@@ -282,13 +282,13 @@ impl App {
             }
         });
         ui.horizontal(|ui| {
-            let yt = ui.selectable_label(self.cfg.send_youtube, RichText::new("YT").color(if self.cfg.send_youtube { YT } else { MUTED }).strong());
-            if yt.on_hover_text("Kirim ke chat YouTube").clicked() {
-                self.cfg.send_youtube = !self.cfg.send_youtube;
+            let yt_on = self.cfg.send_youtube;
+            if platform_toggle(ui, Platform::Youtube, yt_on, self.logo(Platform::Youtube)).on_hover_text("Kirim ke chat YouTube").clicked() {
+                self.cfg.send_youtube = !yt_on;
             }
-            let tt = ui.selectable_label(self.cfg.send_tiktok, RichText::new("TT").color(if self.cfg.send_tiktok { TT } else { MUTED }).strong());
-            if tt.on_hover_text("Kirim ke chat TikTok").clicked() {
-                self.cfg.send_tiktok = !self.cfg.send_tiktok;
+            let tt_on = self.cfg.send_tiktok;
+            if platform_toggle(ui, Platform::Tiktok, tt_on, self.logo(Platform::Tiktok)).on_hover_text("Kirim ke chat TikTok").clicked() {
+                self.cfg.send_tiktok = !tt_on;
             }
             let send_w = 56.0;
             let resp = ui.add(
@@ -449,6 +449,9 @@ impl App {
                 ui.add(egui::TextEdit::singleline(&mut self.cfg.bot_names).desired_width(f32::INFINITY));
                 ui.checkbox(&mut self.cfg.hide_bots_in_overlay, "Sembunyikan pesan bot dari overlay OBS");
                 ui.add_space(10.0);
+                ui.label(RichText::new("Tampilan").color(TEXT).strong().size(15.0));
+                ui.checkbox(&mut self.cfg.colorful_text, "Komentar berwarna (warna berbeda tiap penonton)");
+                ui.add_space(10.0);
 
                 // Overlay
                 ui.label(RichText::new("Overlay OBS (Browser Source)").color(TEXT).strong());
@@ -585,6 +588,8 @@ impl App {
                         job.append(&format!("[{a}] "), 0.0, TextFormat::simple(body.clone(), ACCENT));
                     }
                     let text_color = match m.kind {
+                        _ if m.bot => Color32::from_rgb(0xb8, 0xb0, 0xd8),
+                        Kind::Chat if self.cfg.colorful_text => text_tint(&m.name),
                         Kind::Chat => TEXT,
                         _ => Color32::from_rgb(0xd8, 0xdc, 0xe6),
                     };
@@ -717,6 +722,25 @@ fn avatar(ui: &mut egui::Ui, m: &ChatMsg, logo: Option<&egui::TextureHandle>) {
     let badge = egui::Rect::from_center_size(center + egui::vec2(9.0, 8.0), egui::vec2(12.0, 12.0));
     painter.circle_stroke(badge.center(), 7.0, Stroke::new(2.0, BG));
     paint_platform_icon(ui, badge, m.platform, logo);
+}
+
+/// Tombol pilih tujuan kirim: logo platform (kalau ada file logo) atau huruf Y / T.
+fn platform_toggle(ui: &mut egui::Ui, p: Platform, on: bool, logo: Option<&egui::TextureHandle>) -> egui::Response {
+    let resp = ui.add(egui::Button::new("    ").selected(on).min_size(egui::vec2(30.0, 22.0)));
+    let icon = egui::Rect::from_center_size(resp.rect.center(), egui::vec2(16.0, 16.0));
+    paint_platform_icon(ui, icon, p, logo);
+    if !on {
+        // redupkan kalau tidak dipilih
+        ui.painter().rect_filled(icon.expand(2.0), 4.0, Color32::from_black_alpha(150));
+    }
+    resp
+}
+
+/// Warna isi komentar: versi lebih terang dari warna nama penonton.
+pub fn text_tint(name: &str) -> Color32 {
+    let c = name_color(name);
+    let mix = |v: u8| v + ((255 - v) as f32 * 0.55) as u8;
+    Color32::from_rgb(mix(c.r()), mix(c.g()), mix(c.b()))
 }
 
 /// Warna nama tetap untuk tiap username (seperti chat Twitch/YouTube).
