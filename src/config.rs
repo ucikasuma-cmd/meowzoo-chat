@@ -13,6 +13,18 @@ pub struct Config {
     pub float_opacity: f32,
     pub float_size: [f32; 2],
     pub hide_from_capture: bool,
+    // Kirim komentar
+    pub youtube_client_id: String,
+    pub youtube_client_secret: String,
+    pub youtube_refresh_token: String,
+    pub youtube_account: String,
+    pub tiktok_session_id: String,
+    pub tiktok_target_idc: String,
+    pub quick_commands: String,
+    pub bot_names: String,
+    pub hide_bots_in_overlay: bool,
+    pub send_youtube: bool,
+    pub send_tiktok: bool,
 }
 
 impl Default for Config {
@@ -27,6 +39,17 @@ impl Default for Config {
             float_opacity: 0.78,
             float_size: [380.0, 460.0],
             hide_from_capture: true,
+            youtube_client_id: String::new(),
+            youtube_client_secret: String::new(),
+            youtube_refresh_token: String::new(),
+            youtube_account: String::new(),
+            tiktok_session_id: String::new(),
+            tiktok_target_idc: String::new(),
+            quick_commands: "!request, !vote, !mabar, !discord".into(),
+            bot_names: "Nightbot, StreamElements, Streamlabs, Moobot, Fossabot".into(),
+            hide_bots_in_overlay: true,
+            send_youtube: true,
+            send_tiktok: false,
         }
     }
 }
@@ -58,4 +81,9 @@ impl Config {
             let _ = std::fs::write(path(), s);
         }
     }
+}
+
+/// Pecah teks "a, b, c" menjadi daftar.
+pub fn split_list(s: &str) -> Vec<String> {
+    s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()
 }

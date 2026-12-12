@@ -1,7 +1,10 @@
 use crate::model::*;
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+
+/// liveChatId yang sedang tersambung (dipakai untuk mengirim komentar)
+pub type ChatIdSlot = Arc<Mutex<Option<String>>>;
 use std::time::{Duration, Instant};
 
 const API: &str = "https://www.googleapis.com/youtube/v3";
@@ -53,14 +56,17 @@ fn nap(stop: &AtomicBool, dur: Duration) -> bool {
     !stop.load(Ordering::Relaxed)
 }
 
-pub fn start(hub: Hub, key: String, video: String) -> Arc<AtomicBool> {
+pub fn start(hub: Hub, key: String, video: String, slot: ChatIdSlot) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
-    std::thread::spawn(move || run(hub, key, video, flag));
+    std::thread::spawn(move || {
+        run(hub, key, video, flag, slot.clone());
+        *slot.lock().unwrap() = None;
+    });
     stop
 }
 
-fn run(hub: Hub, key: String, video: String, stop: Arc<AtomicBool>) {
+fn run(hub: Hub, key: String, video: String, stop: Arc<AtomicBool>, slot: ChatIdSlot) {
     let p = Platform::Youtube;
     if key.is_empty() || video.is_empty() {
         hub.status(p, ConnState::Off, "Isi API key dan link live di Pengaturan");
@@ -87,6 +93,7 @@ fn run(hub: Hub, key: String, video: String, stop: Arc<AtomicBool>) {
             return;
         }
     };
+    *slot.lock().unwrap() = Some(chat_id.clone());
     hub.status(p, ConnState::Live, format!("Tersambung ke {vid}"));
 
     // 2. Polling chat

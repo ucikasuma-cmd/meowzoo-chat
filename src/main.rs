@@ -7,8 +7,9 @@ mod model;
 mod overlay;
 mod tiktok;
 mod youtube;
+mod ytauth;
 
-use config::{app_dir, Config};
+use config::{app_dir, split_list, Config};
 use eframe::egui::{self, Color32, CornerRadius, FontId, Margin, RichText, Stroke, TextFormat};
 use model::*;
 use std::collections::VecDeque;
@@ -75,6 +76,15 @@ struct App {
     normal_size: Option<egui::Vec2>,
     hotkey: Arc<AtomicBool>,
     hwnd: Option<isize>,
+    // Kirim komentar
+    compose: String,
+    focus_compose: bool,
+    send_status: Option<(String, bool, std::time::Instant)>,
+    yt_chat_id: youtube::ChatIdSlot,
+    yt_token: ytauth::TokenCache,
+    yt_logging_in: bool,
+    bot_only: bool,
+    synced_bots: String,
 }
 
 impl App {
@@ -118,6 +128,14 @@ impl App {
             normal_size: None,
             hotkey: float::start_hotkey(cc.egui_ctx.clone()),
             hwnd: window_hwnd(cc),
+            compose: String::new(),
+            focus_compose: false,
+            send_status: None,
+            yt_chat_id: Arc::new(Mutex::new(None)),
+            yt_token: Arc::new(Mutex::new(None)),
+            yt_logging_in: false,
+            bot_only: false,
+            synced_bots: String::new(),
         };
         if start_float {
             app.enter_float(&cc.egui_ctx);
@@ -132,6 +150,7 @@ impl App {
             self.hub.clone(),
             self.cfg.youtube_api_key.trim().to_string(),
             self.cfg.youtube_video.trim().to_string(),
+            self.yt_chat_id.clone(),
         ));
     }
     fn stop_youtube(&mut self) {
@@ -146,6 +165,10 @@ impl App {
             self.hub.clone(),
             self.cfg.tiktok_username.clone(),
             self.cfg.euler_api_key.trim().to_string(),
+            tiktok::Session {
+                session_id: self.cfg.tiktok_session_id.clone(),
+                target_idc: self.cfg.tiktok_target_idc.clone(),
+            },
             self.tt_child.clone(),
         );
     }
@@ -172,6 +195,23 @@ impl App {
                     }
                 }
                 Event::Viewers(p, n) => self.ps(p).viewers = Some(n),
+                Event::YtLogin(r) => {
+                    self.yt_logging_in = false;
+                    match r {
+                        Ok((refresh, name)) => {
+                            self.cfg.youtube_refresh_token = refresh;
+                            self.cfg.youtube_account = name.clone();
+                            *self.yt_token.lock().unwrap() = None;
+                            self.cfg.save();
+                            self.set_status(format!("Login Google berhasil: {name}"), true);
+                        }
+                        Err(e) => self.set_status(format!("Login Google gagal: {e}"), false),
+                    }
+                }
+                Event::SendResult(p, r) => match r {
+                    Ok(()) => self.set_status(format!("Terkirim ke {} ✓", p.label()), true),
+                    Err(e) => self.set_status(format!("{}: {e}", p.label()), false),
+                },
             }
         }
     }
@@ -180,6 +220,97 @@ impl App {
         match p {
             Platform::Youtube => &mut self.yt,
             Platform::Tiktok => &mut self.tt,
+        }
+    }
+
+    fn set_status(&mut self, text: String, ok: bool) {
+        self.send_status = Some((text, ok, std::time::Instant::now()));
+    }
+
+    /// Samakan daftar nama bot & pilihan overlay ke Hub (dipakai thread lain).
+    fn sync_hub(&mut self) {
+        if self.synced_bots != self.cfg.bot_names {
+            *self.hub.bot_names.write().unwrap() = split_list(&self.cfg.bot_names);
+            self.synced_bots = self.cfg.bot_names.clone();
+        }
+        self.hub.hide_bots_overlay.store(self.cfg.hide_bots_in_overlay, Ordering::Relaxed);
+    }
+
+    fn send_comment(&mut self) {
+        let text = self.compose.trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        if !self.cfg.send_youtube && !self.cfg.send_tiktok {
+            self.set_status("Pilih tujuan dulu: YouTube dan/atau TikTok".into(), false);
+            return;
+        }
+        if self.cfg.send_youtube {
+            ytauth::send(
+                self.hub.clone(),
+                ytauth::SendArgs {
+                    client_id: self.cfg.youtube_client_id.trim().to_string(),
+                    client_secret: self.cfg.youtube_client_secret.trim().to_string(),
+                    refresh_token: self.cfg.youtube_refresh_token.clone(),
+                    chat_id: self.yt_chat_id.lock().unwrap().clone(),
+                    text: text.clone(),
+                },
+                self.yt_token.clone(),
+            );
+        }
+        if self.cfg.send_tiktok {
+            if let Err(e) = tiktok::send(&self.tt_child, &text) {
+                self.set_status(format!("TikTok: {e}"), false);
+            }
+        }
+        if self.send_status.as_ref().is_none_or(|s| s.1) {
+            self.set_status("Mengirim...".into(), true);
+        }
+        self.compose.clear();
+        self.focus_compose = true;
+    }
+
+    fn composer(&mut self, ui: &mut egui::Ui) {
+        // Tombol perintah cepat (Nightbot dll)
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for cmd in split_list(&self.cfg.quick_commands) {
+                if ui.small_button(RichText::new(&cmd).color(ACCENT)).on_hover_text("Masukkan ke kolom komentar").clicked() {
+                    self.compose = format!("{cmd} ");
+                    self.focus_compose = true;
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            let yt = ui.selectable_label(self.cfg.send_youtube, RichText::new("YT").color(if self.cfg.send_youtube { YT } else { MUTED }).strong());
+            if yt.on_hover_text("Kirim ke chat YouTube").clicked() {
+                self.cfg.send_youtube = !self.cfg.send_youtube;
+            }
+            let tt = ui.selectable_label(self.cfg.send_tiktok, RichText::new("TT").color(if self.cfg.send_tiktok { TT } else { MUTED }).strong());
+            if tt.on_hover_text("Kirim ke chat TikTok").clicked() {
+                self.cfg.send_tiktok = !self.cfg.send_tiktok;
+            }
+            let send_w = 56.0;
+            let resp = ui.add(
+                egui::TextEdit::singleline(&mut self.compose)
+                    .hint_text("Ketik komentar... (Enter untuk kirim)")
+                    .desired_width(ui.available_width() - send_w),
+            );
+            if self.focus_compose {
+                resp.request_focus();
+                self.focus_compose = false;
+            }
+            let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if ui.button("Kirim").clicked() || enter {
+                self.send_comment();
+            }
+        });
+        if let Some((text, ok, at)) = &self.send_status {
+            if at.elapsed() < std::time::Duration::from_secs(8) {
+                let c = if *ok { Color32::from_rgb(0x6d, 0xd6, 0x8a) } else { Color32::from_rgb(0xff, 0x6b, 0x7a) };
+                ui.label(RichText::new(text).color(c).size(11.5));
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+            }
         }
     }
 
@@ -272,6 +403,53 @@ impl App {
                 });
                 ui.add_space(10.0);
 
+                // Kirim komentar
+                ui.label(RichText::new("Kirim komentar").color(TEXT).strong().size(15.0));
+                ui.label(RichText::new("YouTube — login Google (Client ID & Secret dari Google Cloud, jenis Desktop app)").color(MUTED).size(12.0));
+                ui.add(egui::TextEdit::singleline(&mut self.cfg.youtube_client_id).hint_text("Client ID").desired_width(f32::INFINITY));
+                ui.add(egui::TextEdit::singleline(&mut self.cfg.youtube_client_secret).hint_text("Client Secret").password(true).desired_width(f32::INFINITY));
+                ui.horizontal(|ui| {
+                    if self.cfg.youtube_refresh_token.is_empty() {
+                        let label = if self.yt_logging_in { "Menunggu login di browser..." } else { "Login Google" };
+                        if ui.add_enabled(!self.yt_logging_in, egui::Button::new(label)).clicked() {
+                            self.cfg.save();
+                            self.yt_logging_in = true;
+                            ytauth::login(
+                                self.hub.clone(),
+                                self.cfg.youtube_client_id.trim().to_string(),
+                                self.cfg.youtube_client_secret.trim().to_string(),
+                            );
+                        }
+                    } else {
+                        ui.label(RichText::new(format!("✅ Login sebagai {}", self.cfg.youtube_account)).color(Color32::from_rgb(0x6d, 0xd6, 0x8a)));
+                        if ui.small_button("Logout").clicked() {
+                            self.cfg.youtube_refresh_token.clear();
+                            self.cfg.youtube_account.clear();
+                            *self.yt_token.lock().unwrap() = None;
+                            self.cfg.save();
+                        }
+                    }
+                });
+                ui.add_space(6.0);
+                ui.label(RichText::new("TikTok — cookie login + Euler Stream API key (berbayar). Rahasiakan sessionid!").color(MUTED).size(12.0));
+                ui.add(egui::TextEdit::singleline(&mut self.cfg.tiktok_session_id).hint_text("sessionid").password(true).desired_width(f32::INFINITY));
+                ui.add(egui::TextEdit::singleline(&mut self.cfg.tiktok_target_idc).hint_text("tt-target-idc").desired_width(f32::INFINITY));
+                ui.add(egui::TextEdit::singleline(&mut self.cfg.euler_api_key).hint_text("Euler Stream API key").password(true).desired_width(f32::INFINITY));
+                if ui.button("Terapkan & sambung ulang TikTok").clicked() {
+                    self.connect_tiktok();
+                }
+                ui.add_space(6.0);
+                ui.label(RichText::new("Tombol perintah cepat (pisahkan dengan koma)").color(MUTED).size(12.0));
+                ui.add(egui::TextEdit::singleline(&mut self.cfg.quick_commands).desired_width(f32::INFINITY));
+                ui.add_space(10.0);
+
+                // Bot
+                ui.label(RichText::new("Bot (Nightbot dll)").color(TEXT).strong().size(15.0));
+                ui.label(RichText::new("Nama akun bot (pisahkan dengan koma)").color(MUTED).size(12.0));
+                ui.add(egui::TextEdit::singleline(&mut self.cfg.bot_names).desired_width(f32::INFINITY));
+                ui.checkbox(&mut self.cfg.hide_bots_in_overlay, "Sembunyikan pesan bot dari overlay OBS");
+                ui.add_space(10.0);
+
                 // Overlay
                 ui.label(RichText::new("Overlay OBS (Browser Source)").color(TEXT).strong());
                 ui.horizontal(|ui| {
@@ -295,11 +473,17 @@ impl App {
 
     fn filters(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            for (label, f) in [("Semua", None), ("YouTube", Some(Platform::Youtube)), ("TikTok", Some(Platform::Tiktok))] {
-                let selected = self.filter == f;
+            for (label, f, bot) in [
+                ("Semua", None, false),
+                ("YouTube", Some(Platform::Youtube), false),
+                ("TikTok", Some(Platform::Tiktok), false),
+                ("🤖 Bot", None, true),
+            ] {
+                let selected = self.filter == f && self.bot_only == bot;
                 let text = RichText::new(label).color(if selected { TEXT } else { MUTED });
                 if ui.selectable_label(selected, text).clicked() {
                     self.filter = f;
+                    self.bot_only = bot;
                 }
             }
         });
@@ -334,6 +518,7 @@ impl App {
             .msgs
             .iter()
             .filter(|m| self.filter.is_none_or(|f| m.platform == f))
+            .filter(|m| !self.bot_only || m.bot)
             .filter(|m| q.is_empty() || m.name.to_lowercase().contains(&q) || m.text.to_lowercase().contains(&q))
             .collect();
 
@@ -355,12 +540,16 @@ impl App {
     }
 
     fn chat_row(&self, ui: &mut egui::Ui, m: &ChatMsg, i: usize) {
-        let (fill, bar) = match m.kind {
+        let (fill, bar) = if m.bot {
+            (Color32::from_rgb(0x1c, 0x1a, 0x2a), Some(Color32::from_rgb(0x9a, 0x7c, 0xff)))
+        } else {
+            match m.kind {
             Kind::Donation => (Color32::from_rgb(0x3a, 0x2f, 0x12), Some(ACCENT)),
             Kind::Member => (Color32::from_rgb(0x15, 0x33, 0x22), Some(Color32::from_rgb(0x4c, 0xd9, 0x7b))),
             Kind::Follow => (Color32::from_rgb(0x14, 0x2c, 0x36), Some(TT)),
             Kind::Chat if m.owner || m.moderator => (Color32::from_rgb(0x16, 0x22, 0x44), Some(Color32::from_rgb(0x4d, 0x8d, 0xff))),
             Kind::Chat => (if i % 2 == 0 { BG } else { ROW_ALT }, None),
+            }
         };
         let resp = egui::Frame::new()
             .fill(fill)
@@ -376,7 +565,9 @@ impl App {
                     let body = FontId::proportional(14.0);
                     let name_color = if m.owner { ACCENT } else { name_color(&m.name) };
                     job.append(&m.name, 0.0, TextFormat::simple(FontId::proportional(14.5), name_color));
-                    let badge = if m.owner {
+                    let badge = if m.bot {
+                        " 🤖"
+                    } else if m.owner {
                         " 🎮"
                     } else if m.moderator {
                         " 🔧"
@@ -399,7 +590,7 @@ impl App {
                     };
                     job.append(&m.text, 0.0, TextFormat::simple(body, text_color));
                     job.wrap.max_width = ui.available_width();
-                    ui.label(job);
+                    ui.add(egui::Label::new(job).wrap());
                 });
             });
         if let Some(c) = bar {
@@ -416,6 +607,7 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.drain_events();
+        self.sync_hub();
         if self.float_mode {
             self.float_ui(ui);
             return;
@@ -428,6 +620,10 @@ impl eframe::App for App {
         egui::Panel::bottom("status")
             .frame(egui::Frame::new().fill(PANEL).inner_margin(Margin::symmetric(10, 6)))
             .show(ui, |ui| self.status_bar(ui));
+
+        egui::Panel::bottom("composer")
+            .frame(egui::Frame::new().fill(Color32::from_rgb(0x16, 0x19, 0x23)).inner_margin(Margin::symmetric(8, 6)))
+            .show(ui, |ui| self.composer(ui));
 
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(BG).inner_margin(Margin::symmetric(8, 6)))
@@ -568,6 +764,10 @@ fn start_demo(hub: Hub) {
                 m.moderator = true;
             } else if r < 30 {
                 m.member = true;
+            }
+            if i % 9 == 0 {
+                m = ChatMsg::new(Platform::Youtube, Kind::Chat, "Nightbot", "Mau mabar atau request game? Ketik !request nama_game 🎮");
+                m.moderator = true;
             }
             hub.chat(m);
             hub.viewers(Platform::Youtube, 1200 + (i as u64 * 13) % 150);

@@ -3,7 +3,7 @@
 use crate::config::app_dir;
 use crate::model::*;
 use serde_json::Value;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
@@ -30,12 +30,28 @@ pub fn stop(slot: &ChildSlot) {
     }
 }
 
-pub fn start(hub: Hub, username: String, euler_key: String, slot: ChildSlot) {
-    stop(&slot);
-    std::thread::spawn(move || run(hub, username, euler_key, slot));
+/// Login TikTok (cookie dari browser) untuk mengirim komentar. Kosong = hanya membaca.
+#[derive(Clone, Default)]
+pub struct Session {
+    pub session_id: String,
+    pub target_idc: String,
 }
 
-fn run(hub: Hub, username: String, euler_key: String, slot: ChildSlot) {
+/// Kirim komentar lewat helper yang sedang berjalan.
+pub fn send(slot: &ChildSlot, text: &str) -> Result<(), String> {
+    let mut guard = slot.lock().unwrap();
+    let child = guard.as_mut().ok_or("TikTok belum tersambung")?;
+    let stdin = child.stdin.as_mut().ok_or("Helper TikTok tidak siap")?;
+    let line = serde_json::json!({ "cmd": "send", "text": text }).to_string();
+    writeln!(stdin, "{line}").and_then(|_| stdin.flush()).map_err(|e| format!("Gagal mengirim ke helper: {e}"))
+}
+
+pub fn start(hub: Hub, username: String, euler_key: String, session: Session, slot: ChildSlot) {
+    stop(&slot);
+    std::thread::spawn(move || run(hub, username, euler_key, session, slot));
+}
+
+fn run(hub: Hub, username: String, euler_key: String, session: Session, slot: ChildSlot) {
     let p = Platform::Tiktok;
     let username = username.trim().trim_start_matches('@').to_string();
     if username.is_empty() {
@@ -72,6 +88,8 @@ fn run(hub: Hub, username: String, euler_key: String, slot: ChildSlot) {
         .arg("tiktok-helper.mjs")
         .arg(&username)
         .arg(&euler_key)
+        .env("TIKTOK_SESSION_ID", session.session_id.trim())
+        .env("TIKTOK_TARGET_IDC", session.target_idc.trim())
         .current_dir(&dir)
         .stdin(Stdio::piped()) // helper ikut berhenti saat aplikasi ditutup
         .stdout(Stdio::piped())
@@ -126,6 +144,8 @@ fn handle(hub: &Hub, v: &Value) {
         }
         "follow" => hub.chat(ChatMsg::new(p, Kind::Follow, s("name"), "baru follow")),
         "sub" => hub.chat(ChatMsg::new(p, Kind::Member, s("name"), "jadi subscriber")),
+        "sent" => hub.event(Event::SendResult(p, Ok(()))),
+        "send_error" => hub.event(Event::SendResult(p, Err(s("info")))),
         _ => {}
     }
 }

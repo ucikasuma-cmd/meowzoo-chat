@@ -51,6 +51,31 @@ CHAT DI ATAS GAME (seperti overlay transparan)
   Kalau Ctrl+Shift+L tidak bekerja saat terkunci: klik kanan ikon Meowzoo Chat di
   taskbar → Close window, lalu buka lagi (aplikasi selalu mulai tanpa kunci).
 
+KIRIM KOMENTAR (kolom bawah aplikasi)
+  - Pilih tujuan dengan tombol YT / TT, ketik, lalu Enter atau klik Kirim.
+  - Tombol kuning (!request, !vote, ...) = perintah cepat Nightbot. Klik untuk
+    memasukkan ke kolom komentar, tambahkan isi (mis. "!request Doors"), lalu kirim.
+    Daftar tombolnya bisa diubah di ⚙ → Kirim komentar.
+  YouTube (perlu login Google, sekali saja):
+    1. Google Cloud → APIs & Services → OAuth consent screen: buat (External),
+       lalu di "Audience" tambahkan email akun channel Meowzoo sebagai Test user
+       atau klik "Publish app" (disarankan, supaya login tidak kedaluwarsa tiap 7 hari).
+    2. Credentials → Create credentials → OAuth client ID → jenis "Desktop app".
+    3. Salin Client ID & Client Secret ke ⚙ → Kirim komentar, klik "Login Google",
+       lalu login dengan akun channel Meowzoo di browser.
+    Komentar terkirim atas nama akun yang dipakai login. YouTube harus sudah
+    "Sambungkan" ke live yang sedang berjalan.
+  TikTok (opsional, rawan error):
+    Perlu cookie "sessionid" & "tt-target-idc" dari tiktok.com (login di browser,
+    F12 → Application → Cookies) dan API key Euler Stream (berbayar).
+    PERINGATAN: sessionid = kunci akun TikTok kamu. Jangan dibagikan ke siapa pun.
+    Fitur ini mengirim sessionid ke server Euler Stream untuk proses tanda tangan.
+
+BOT (Nightbot dll)
+  - Pesan dari akun bot diberi tanda 🤖 dan bisa dilihat terpisah di tab "🤖 Bot".
+  - Bawaan: pesan bot tidak muncul di overlay OBS (bisa diubah di ⚙).
+  - Daftar nama bot bisa diubah di ⚙ → Bot.
+
 OVERLAY OBS
   Selama aplikasi terbuka, overlay tersedia di http://localhost:3000/
   OBS: Sources → + → Browser → URL di atas, ukuran 1080 × 1920

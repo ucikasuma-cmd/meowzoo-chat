@@ -2,9 +2,14 @@
 // Pemakaian manual: node tiktok-helper.mjs <username> [eulerApiKey]
 // Output: satu baris JSON per event di stdout.
 import { TikTokLiveConnection, WebcastEvent } from 'tiktok-live-connector';
+import readline from 'node:readline';
 
 const username = (process.argv[2] || '').replace('@', '').trim();
 const eulerKey = process.argv[3] || '';
+// Cookie login TikTok (opsional, hanya untuk mengirim komentar)
+const sessionId = (process.env.TIKTOK_SESSION_ID || '').trim();
+const targetIdc = (process.env.TIKTOK_TARGET_IDC || '').trim();
+const canSend = !!(sessionId && targetIdc && eulerKey);
 const out = obj => process.stdout.write(JSON.stringify(obj) + '\n');
 const status = (state, info = '') => out({ t: 'status', state, info });
 const nameOf = u => u?.nickname || u?.uniqueId || 'Penonton';
@@ -19,6 +24,10 @@ function connect() {
   status('connecting', `Menyambung ke @${username}...`);
   conn = new TikTokLiveConnection(username, {
     ...(eulerKey ? { signApiKey: eulerKey } : {}),
+    ...(canSend ? {
+      authenticateWs: true,
+      session: { cookie: { type: 'cookie', value: { sessionId, ttTargetIdc: targetIdc } } },
+    } : {}),
     processInitialData: false,
     enableExtendedGiftInfo: true,
   });
@@ -48,7 +57,22 @@ function connect() {
     });
 }
 
+// Perintah dari aplikasi utama (satu baris JSON per perintah)
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', async line => {
+  let m; try { m = JSON.parse(line); } catch { return; }
+  if (m.cmd !== 'send') return;
+  if (!canSend) {
+    out({ t: 'send_error', info: 'Untuk kirim ke TikTok, isi sessionid, tt-target-idc, dan Euler API key di Pengaturan' });
+    return;
+  }
+  try {
+    await conn.sendMessage(String(m.text || ''));
+    out({ t: 'sent' });
+  } catch (e) {
+    out({ t: 'send_error', info: String(e?.message || e) });
+  }
+});
 // Berhenti kalau aplikasi utama ditutup
-process.stdin.on('end', () => process.exit(0));
-process.stdin.resume();
+rl.on('close', () => process.exit(0));
 connect();

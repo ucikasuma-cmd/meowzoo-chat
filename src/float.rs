@@ -242,7 +242,7 @@ fn float_row(ui: &mut egui::Ui, m: &ChatMsg, alpha: f32, logo: Option<&egui::Tex
                 }
                 job.append(&m.text, 0.0, TextFormat::simple(FontId::proportional(15.0), Color32::WHITE));
                 job.wrap.max_width = ui.available_width();
-                ui.label(job);
+                ui.add(egui::Label::new(job).wrap());
             });
         });
 }

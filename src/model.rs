@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::net::TcpStream;
-use std::sync::{mpsc::Sender, Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc::Sender, Arc, Mutex, RwLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -39,6 +40,7 @@ pub struct ChatMsg {
     pub owner: bool,
     pub moderator: bool,
     pub member: bool,
+    pub bot: bool,
 }
 
 impl ChatMsg {
@@ -53,6 +55,7 @@ impl ChatMsg {
             owner: false,
             moderator: false,
             member: false,
+            bot: false,
         }
     }
 }
@@ -69,6 +72,10 @@ pub enum Event {
     Chat(ChatMsg),
     Status(Platform, ConnState, String),
     Viewers(Platform, u64),
+    /// Hasil login Google: (refresh_token, nama channel)
+    YtLogin(Result<(String, String), String>),
+    /// Hasil mengirim komentar
+    SendResult(Platform, Result<(), String>),
 }
 
 /// Menyalurkan event ke UI dan ke overlay OBS sekaligus.
@@ -77,25 +84,42 @@ pub struct Hub {
     tx: Sender<Event>,
     ctx: eframe::egui::Context,
     overlay_clients: Arc<Mutex<Vec<TcpStream>>>,
+    pub bot_names: Arc<RwLock<Vec<String>>>,
+    pub hide_bots_overlay: Arc<AtomicBool>,
 }
 
 impl Hub {
     pub fn new(tx: Sender<Event>, ctx: eframe::egui::Context) -> Self {
-        Self { tx, ctx, overlay_clients: Arc::new(Mutex::new(Vec::new())) }
+        Self {
+            tx,
+            ctx,
+            overlay_clients: Arc::new(Mutex::new(Vec::new())),
+            bot_names: Arc::new(RwLock::new(Vec::new())),
+            hide_bots_overlay: Arc::new(AtomicBool::new(true)),
+        }
     }
 
     pub fn overlay_clients(&self) -> Arc<Mutex<Vec<TcpStream>>> {
         self.overlay_clients.clone()
     }
 
-    pub fn chat(&self, msg: ChatMsg) {
-        self.overlay_send(&serde_json::json!({ "kind": "chat", "msg": msg }));
+    pub fn chat(&self, mut msg: ChatMsg) {
+        let lower = msg.name.to_lowercase();
+        msg.bot = msg.bot || self.bot_names.read().unwrap().iter().any(|b| !b.is_empty() && lower == b.to_lowercase());
+        if !(msg.bot && self.hide_bots_overlay.load(Ordering::Relaxed)) {
+            self.overlay_send(&serde_json::json!({ "kind": "chat", "msg": msg }));
+        }
         let _ = self.tx.send(Event::Chat(msg));
         self.ctx.request_repaint();
     }
 
     pub fn status(&self, p: Platform, s: ConnState, info: impl Into<String>) {
         let _ = self.tx.send(Event::Status(p, s, info.into()));
+        self.ctx.request_repaint();
+    }
+
+    pub fn event(&self, ev: Event) {
+        let _ = self.tx.send(ev);
         self.ctx.request_repaint();
     }
 
