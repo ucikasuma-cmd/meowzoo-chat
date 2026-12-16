@@ -142,8 +142,8 @@ fn handle(hub: &Hub, v: &Value) {
             m.amount = Some(format!("🎁 ×{count}"));
             hub.chat(m);
         }
-        "follow" => hub.chat(ChatMsg::new(p, Kind::Follow, s("name"), "baru follow")),
-        "sub" => hub.chat(ChatMsg::new(p, Kind::Member, s("name"), "jadi subscriber")),
+        "follow" => hub.chat(ChatMsg::new(p, Kind::Follow, s("name"), "baru follow! 💙")),
+        "sub" => hub.chat(ChatMsg::new(p, Kind::Subscribe, s("name"), "baru subscribe! 🔔")),
         "sent" => hub.event(Event::SendResult(p, Ok(()))),
         "send_error" => hub.event(Event::SendResult(p, Err(s("info")))),
         _ => {}

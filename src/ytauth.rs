@@ -3,6 +3,8 @@ use crate::model::*;
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -245,4 +247,63 @@ pub fn send(hub: Hub, a: SendArgs, cache: TokenCache) {
         })();
         hub.event(Event::SendResult(Platform::Youtube, r));
     });
+}
+
+/// Pantau subscriber baru channel (butuh login Google). Cek setiap 60 detik,
+/// 1 kuota API per cek. Hanya subscriber yang langganannya publik yang terlihat.
+pub fn watch_subscribers(hub: Hub, client_id: String, client_secret: String, refresh: String, cache: TokenCache) -> Arc<AtomicBool> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    std::thread::spawn(move || {
+        let agent = agent();
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut first = true;
+        let mut warned = false;
+        while !flag.load(Ordering::Relaxed) {
+            let r = (|| -> Result<Vec<(String, String)>, String> {
+                let tok = access_token(&agent, &client_id, &client_secret, &refresh, &cache)?;
+                let mut resp = agent
+                    .get("https://www.googleapis.com/youtube/v3/subscriptions?part=subscriberSnippet&myRecentSubscribers=true&maxResults=50")
+                    .header("Authorization", format!("Bearer {tok}"))
+                    .call()
+                    .map_err(|e| format!("Gagal menghubungi YouTube: {e}"))?;
+                let v: Value = resp.body_mut().read_json().map_err(|e| e.to_string())?;
+                if let Some(e) = api_error(&v) {
+                    return Err(e);
+                }
+                Ok(v["items"]
+                    .as_array()
+                    .map(|a| a.as_slice())
+                    .unwrap_or(&[])
+                    .iter()
+                    .filter_map(|it| {
+                        let s = &it["subscriberSnippet"];
+                        Some((s["channelId"].as_str()?.to_string(), s["title"].as_str().unwrap_or("Penonton").to_string()))
+                    })
+                    .collect())
+            })();
+            match r {
+                Ok(list) => {
+                    warned = false;
+                    // dari yang paling lama ke paling baru
+                    for (id, name) in list.into_iter().rev() {
+                        if seen.insert(id) && !first {
+                            hub.chat(ChatMsg::new(Platform::Youtube, Kind::Subscribe, name, "baru subscribe! 🔔"));
+                        }
+                    }
+                    first = false;
+                }
+                Err(e) if !warned => {
+                    warned = true;
+                    hub.event(Event::Info(false, format!("Notifikasi subscriber YouTube: {e}")));
+                }
+                Err(_) => {}
+            }
+            let end = Instant::now() + Duration::from_secs(60);
+            while Instant::now() < end && !flag.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        }
+    });
+    stop
 }

@@ -26,6 +26,10 @@ pub struct Config {
     pub send_youtube: bool,
     pub send_tiktok: bool,
     pub colorful_text: bool,
+    pub notify_yt_subs: bool,
+    pub notify_tt_follow: bool,
+    pub notify_sound: bool,
+    pub notify_overlay: bool,
 }
 
 impl Default for Config {
@@ -52,6 +56,10 @@ impl Default for Config {
             send_youtube: true,
             send_tiktok: false,
             colorful_text: true,
+            notify_yt_subs: true,
+            notify_tt_follow: true,
+            notify_sound: true,
+            notify_overlay: true,
         }
     }
 }

@@ -44,6 +44,7 @@ function connect() {
     out({ t: 'gift', name: nameOf(d.user), gift: d.giftDetails?.giftName || d.extendedGiftInfo?.name || 'Gift', count: d.repeatCount || 1 });
   });
   conn.on(WebcastEvent.FOLLOW, d => out({ t: 'follow', name: nameOf(d.user) }));
+  if (WebcastEvent.SUB_NOTIFY) conn.on(WebcastEvent.SUB_NOTIFY, d => out({ t: 'sub', name: nameOf(d.user) }));
   conn.on(WebcastEvent.ROOM_USER, d => { if (d.viewerCount != null) out({ t: 'viewers', count: Number(d.viewerCount) }); });
   conn.on(WebcastEvent.STREAM_END, () => { status('off', 'Live TikTok berakhir'); retry = setTimeout(connect, 30000); });
   conn.on('disconnected', () => { status('error', 'Terputus, menyambung ulang 15 detik...'); clearTimeout(retry); retry = setTimeout(connect, 15000); });

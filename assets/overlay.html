@@ -51,6 +51,19 @@
   .amount{background:#fff;color:#d62e7c;font-size:20px;padding:2px 12px;border-radius:99px}
   .event .text{color:#bfe3ff;font-style:italic}
 
+  /* Alert subscriber / follower baru */
+  #alert{position:absolute;top:120px;left:50%;transform:translateX(-50%);display:none;z-index:10}
+  #alert .box{display:flex;align-items:center;gap:18px;padding:18px 30px 20px 20px;border-radius:28px;
+    background:linear-gradient(135deg,#ff6fb5,#3fa9ff);border:5px solid #fff;
+    box-shadow:0 10px 0 rgba(0,0,0,.25),0 0 40px rgba(255,200,61,.8);animation:alertIn .7s cubic-bezier(.2,1.6,.4,1) both}
+  #alert.out .box{animation:alertOut .5s ease forwards}
+  #alert .logo{width:84px;height:84px;border-radius:50%;background:#fff;display:grid;place-items:center;flex:none}
+  #alert .logo img{width:66px;height:66px;object-fit:contain}
+  #alert .logo span{font-size:34px;font-weight:800;color:#111}
+  #alert .title{font-size:30px;font-weight:800;color:var(--gold);text-shadow:0 3px 0 rgba(0,0,0,.35);letter-spacing:1px}
+  #alert .who{font-size:44px;font-weight:800;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.35);line-height:1.1;max-width:760px;overflow-wrap:anywhere}
+  @keyframes alertIn{from{opacity:0;transform:translateY(-60px) scale(.6) rotate(-4deg)}to{opacity:1;transform:none}}
+  @keyframes alertOut{to{opacity:0;transform:translateY(-40px) scale(.8)}}
   #status{position:absolute;top:20px;left:20px;font-size:18px;background:rgba(0,0,0,.6);padding:6px 14px;border-radius:12px;display:none}
   @keyframes pop{from{opacity:0;transform:translateY(30px) scale(.8)}to{opacity:1;transform:none}}
   @keyframes out{to{opacity:0;transform:translateX(-40px)}}
@@ -60,6 +73,7 @@
 </head>
 <body>
 <div id="status"></div>
+<div id="alert"></div>
 <div id="chat"></div>
 <script>
 const P = new URLSearchParams(location.search);
@@ -113,6 +127,25 @@ function addMessage(m){
 }
 const showStatus = t => { statusEl.textContent = t; statusEl.style.display = t ? 'block' : 'none'; };
 
+// Antrian alert: satu per satu, masing-masing 5 detik. ?alerts=0 untuk mematikan.
+const ALERTS = P.get('alerts') !== '0';
+const alertBox = document.getElementById('alert');
+const alertQueue = [];
+let alertBusy = false;
+function queueAlert(m){ if (!ALERTS) return; alertQueue.push(m); if (!alertBusy) nextAlert(); }
+function nextAlert(){
+  const m = alertQueue.shift();
+  if (!m) { alertBusy = false; alertBox.style.display = 'none'; return; }
+  alertBusy = true;
+  const p = PLATFORM[m.platform] || PLATFORM.youtube;
+  const logo = logoOk[m.platform] ? `<img src="${p.logo}" alt="">` : `<span>${p.short}</span>`;
+  const title = m.kind === 'subscribe' ? '🔔 SUBSCRIBER BARU!' : '💙 FOLLOWER BARU!';
+  alertBox.className = '';
+  alertBox.innerHTML = `<div class="box"><div class="logo">${logo}</div><div><div class="title">${title}</div><div class="who">${esc(m.name)}</div></div></div>`;
+  alertBox.style.display = 'block';
+  setTimeout(() => { alertBox.className = 'out'; setTimeout(nextAlert, 500); }, 5000);
+}
+
 function connect(){
   const es = new EventSource('/events');
   es.onopen = () => showStatus('');
@@ -123,6 +156,7 @@ function connect(){
       addMessage({ platform: m.platform, type: m.kind === 'chat' ? 'chat' : (m.kind === 'donation' ? 'donation' : 'event'),
         name: m.name, text: m.text, amount: m.amount, owner: m.owner, mod: m.moderator, member: m.member });
     }
+    if (d.kind === 'alert') queueAlert(d.msg);
     if (d.kind === 'clear') chat.innerHTML = '';
   };
   es.onerror = () => showStatus('⚠️ Aplikasi Meowzoo Chat belum dibuka');
@@ -142,6 +176,7 @@ function demo(){
     if (isTT && r < .08) { m.type = 'donation'; m.text = 'kirim Rose ×5 🎁'; }
     if (isTT && r > .92) { m.type = 'event'; m.text = 'baru follow! 💙'; }
     addMessage(m);
+    if (Math.random() < .07) queueAlert({ platform: isTT ? 'tiktok' : 'youtube', kind: isTT ? 'follow' : 'subscribe', name: m.name });
     setTimeout(tick, 1400 + Math.random() * 1800);
   })();
 }

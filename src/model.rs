@@ -27,6 +27,8 @@ pub enum Kind {
     Donation, // Super Chat / Super Sticker / Gift
     Member,   // member baru
     Follow,
+    /// subscriber baru (YouTube) / subscribe (TikTok)
+    Subscribe,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -76,6 +78,8 @@ pub enum Event {
     YtLogin(Result<(String, String), String>),
     /// Hasil mengirim komentar
     SendResult(Platform, Result<(), String>),
+    /// Pesan info singkat untuk ditampilkan di aplikasi (ok?, teks)
+    Info(bool, String),
 }
 
 /// Menyalurkan event ke UI dan ke overlay OBS sekaligus.
@@ -86,6 +90,10 @@ pub struct Hub {
     overlay_clients: Arc<Mutex<Vec<TcpStream>>>,
     pub bot_names: Arc<RwLock<Vec<String>>>,
     pub hide_bots_overlay: Arc<AtomicBool>,
+    /// tampilkan alert besar di overlay OBS untuk subscriber/follow
+    pub overlay_alerts: Arc<AtomicBool>,
+    /// follow TikTok ikut dijadikan alert
+    pub tiktok_follow_alerts: Arc<AtomicBool>,
 }
 
 impl Hub {
@@ -96,6 +104,8 @@ impl Hub {
             overlay_clients: Arc::new(Mutex::new(Vec::new())),
             bot_names: Arc::new(RwLock::new(Vec::new())),
             hide_bots_overlay: Arc::new(AtomicBool::new(true)),
+            overlay_alerts: Arc::new(AtomicBool::new(true)),
+            tiktok_follow_alerts: Arc::new(AtomicBool::new(true)),
         }
     }
 
@@ -109,6 +119,9 @@ impl Hub {
         if !(msg.bot && self.hide_bots_overlay.load(Ordering::Relaxed)) {
             self.overlay_send(&serde_json::json!({ "kind": "chat", "msg": msg }));
         }
+        if self.is_alert(&msg) && self.overlay_alerts.load(Ordering::Relaxed) {
+            self.overlay_send(&serde_json::json!({ "kind": "alert", "msg": msg }));
+        }
         let _ = self.tx.send(Event::Chat(msg));
         self.ctx.request_repaint();
     }
@@ -116,6 +129,15 @@ impl Hub {
     pub fn status(&self, p: Platform, s: ConnState, info: impl Into<String>) {
         let _ = self.tx.send(Event::Status(p, s, info.into()));
         self.ctx.request_repaint();
+    }
+
+    /// Apakah pesan ini perlu notifikasi (subscriber baru / follow TikTok)?
+    pub fn is_alert(&self, m: &ChatMsg) -> bool {
+        match m.kind {
+            Kind::Subscribe => true,
+            Kind::Follow => self.tiktok_follow_alerts.load(Ordering::Relaxed),
+            _ => false,
+        }
     }
 
     pub fn event(&self, ev: Event) {

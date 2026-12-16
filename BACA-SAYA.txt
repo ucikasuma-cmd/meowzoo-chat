@@ -101,3 +101,12 @@ YOUTUBE TANPA API (mulai versi ini)
     menunggu sampai kamu live, dan pindah sendiri ke live berikutnya.
   - API key tetap dipakai sebagai cadangan kalau cara tanpa API gagal
     (kuota API 10.000/hari, reset sekitar jam 15:00 WIB).
+
+NOTIFIKASI SUBSCRIBER / FOLLOWER
+  - YouTube: subscriber baru dicek tiap 60 detik (butuh Login Google di ⚙ → Kirim komentar).
+    Hanya subscriber yang langganannya publik (tidak disembunyikan) yang terdeteksi.
+    Memakai 1 kuota API per cek (± 1.440 per hari dari 10.000).
+  - TikTok: follower baru dan subscribe langsung terdeteksi saat live.
+  - Muncul sebagai banner besar di aplikasi + bunyi, dan alert animasi di overlay OBS.
+  - Atur di ⚙ → Notifikasi. Tombol "Tes notifikasi" untuk mencoba.
+  - Overlay tanpa alert: http://localhost:3000/?alerts=0

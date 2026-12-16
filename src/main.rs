@@ -86,6 +86,9 @@ struct App {
     yt_logging_in: bool,
     bot_only: bool,
     synced_bots: String,
+    // Notifikasi
+    alert: Option<(ChatMsg, std::time::Instant)>,
+    sub_watch: Option<Arc<AtomicBool>>,
 }
 
 impl App {
@@ -138,6 +141,8 @@ impl App {
             yt_logging_in: false,
             bot_only: false,
             synced_bots: String::new(),
+            alert: None,
+            sub_watch: None,
         };
         if start_float {
             app.enter_float(&cc.egui_ctx);
@@ -150,6 +155,7 @@ impl App {
             if !app.cfg.tiktok_username.trim().is_empty() {
                 app.connect_tiktok();
             }
+            app.restart_sub_watch();
         }
         app
     }
@@ -193,6 +199,12 @@ impl App {
         while let Ok(ev) = self.rx.try_recv() {
             match ev {
                 Event::Chat(m) => {
+                    if self.hub.is_alert(&m) {
+                        self.alert = Some((m.clone(), std::time::Instant::now()));
+                        if self.cfg.notify_sound {
+                            play_alert_sound();
+                        }
+                    }
                     self.msgs.push_back(m);
                     if self.msgs.len() > MAX_MSGS {
                         self.msgs.pop_front();
@@ -216,6 +228,7 @@ impl App {
                             *self.yt_token.lock().unwrap() = None;
                             self.cfg.save();
                             self.set_status(format!("Login Google berhasil: {name}"), true);
+                            self.restart_sub_watch();
                         }
                         Err(e) => self.set_status(format!("Login Google gagal: {e}"), false),
                     }
@@ -224,6 +237,7 @@ impl App {
                     Ok(()) => self.set_status(format!("Terkirim ke {} ✓", p.label()), true),
                     Err(e) => self.set_status(format!("{}: {e}", p.label()), false),
                 },
+                Event::Info(ok, text) => self.set_status(text, ok),
             }
         }
     }
@@ -246,6 +260,54 @@ impl App {
             self.synced_bots = self.cfg.bot_names.clone();
         }
         self.hub.hide_bots_overlay.store(self.cfg.hide_bots_in_overlay, Ordering::Relaxed);
+        self.hub.overlay_alerts.store(self.cfg.notify_overlay, Ordering::Relaxed);
+        self.hub.tiktok_follow_alerts.store(self.cfg.notify_tt_follow, Ordering::Relaxed);
+    }
+
+    /// (Re)start pemantau subscriber YouTube sesuai pengaturan & status login.
+    fn restart_sub_watch(&mut self) {
+        if let Some(s) = self.sub_watch.take() {
+            s.store(true, Ordering::Relaxed);
+        }
+        if self.cfg.notify_yt_subs && !self.cfg.youtube_refresh_token.is_empty() {
+            self.sub_watch = Some(ytauth::watch_subscribers(
+                self.hub.clone(),
+                self.cfg.youtube_client_id.trim().to_string(),
+                self.cfg.youtube_client_secret.trim().to_string(),
+                self.cfg.youtube_refresh_token.clone(),
+                self.yt_token.clone(),
+            ));
+        }
+    }
+
+    /// Banner notifikasi besar (subscriber / follow baru), tampil 6 detik.
+    pub fn alert_banner(&mut self, ui: &mut egui::Ui) {
+        let Some((m, at)) = &self.alert else { return };
+        if at.elapsed() > std::time::Duration::from_secs(6) {
+            self.alert = None;
+            return;
+        }
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+        let (title, fill) = match m.kind {
+            Kind::Subscribe => ("SUBSCRIBER BARU!", Color32::from_rgb(0xc2, 0x2f, 0x6e)),
+            _ => ("FOLLOWER BARU!", Color32::from_rgb(0x15, 0x7a, 0x86)),
+        };
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(Stroke::new(2.0, ACCENT))
+            .corner_radius(CornerRadius::same(10))
+            .inner_margin(Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    platform_icon(ui, m.platform, self.logo(m.platform), 26.0);
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(format!("🔔 {title}")).color(ACCENT).strong().size(13.0));
+                        ui.label(RichText::new(format!("{} {}", m.name, m.text)).color(Color32::WHITE).strong().size(17.0));
+                    });
+                });
+            });
+        ui.add_space(6.0);
     }
 
     fn send_comment(&mut self) {
@@ -444,6 +506,9 @@ impl App {
                         ui.label(RichText::new(format!("✅ Login sebagai {}", self.cfg.youtube_account)).color(Color32::from_rgb(0x6d, 0xd6, 0x8a)));
                         if ui.small_button("Logout").clicked() {
                             self.cfg.youtube_refresh_token.clear();
+                            if let Some(s) = self.sub_watch.take() {
+                                s.store(true, Ordering::Relaxed);
+                            }
                             self.cfg.youtube_account.clear();
                             *self.yt_token.lock().unwrap() = None;
                             self.cfg.save();
@@ -471,6 +536,22 @@ impl App {
                 ui.add_space(10.0);
                 ui.label(RichText::new("Tampilan").color(TEXT).strong().size(15.0));
                 ui.checkbox(&mut self.cfg.colorful_text, "Komentar berwarna (warna berbeda tiap penonton)");
+                ui.add_space(10.0);
+
+                // Notifikasi
+                ui.label(RichText::new("Notifikasi").color(TEXT).strong().size(15.0));
+                let before = self.cfg.notify_yt_subs;
+                ui.checkbox(&mut self.cfg.notify_yt_subs, "Subscriber baru YouTube (butuh Login Google di atas)");
+                if before != self.cfg.notify_yt_subs {
+                    self.restart_sub_watch();
+                }
+                ui.label(RichText::new("Dicek tiap 60 detik. Hanya subscriber yang langganannya tidak disembunyikan (publik) yang terdeteksi.").color(MUTED).size(11.0));
+                ui.checkbox(&mut self.cfg.notify_tt_follow, "Follower baru TikTok (subscribe TikTok selalu dinotifikasi)");
+                ui.checkbox(&mut self.cfg.notify_sound, "Bunyi notifikasi");
+                ui.checkbox(&mut self.cfg.notify_overlay, "Tampilkan alert besar di overlay OBS (dilihat penonton)");
+                if ui.button("Tes notifikasi").clicked() {
+                    self.hub.chat(ChatMsg::new(Platform::Youtube, Kind::Subscribe, "Tes Subscriber", "baru subscribe! 🔔"));
+                }
                 ui.add_space(10.0);
 
                 // Overlay
@@ -580,6 +661,7 @@ impl App {
             Kind::Donation => (Color32::from_rgb(0x3a, 0x2f, 0x12), Some(ACCENT)),
             Kind::Member => (Color32::from_rgb(0x15, 0x33, 0x22), Some(Color32::from_rgb(0x4c, 0xd9, 0x7b))),
             Kind::Follow => (Color32::from_rgb(0x14, 0x2c, 0x36), Some(TT)),
+            Kind::Subscribe => (Color32::from_rgb(0x3d, 0x16, 0x2c), Some(Color32::from_rgb(0xff, 0x6f, 0xb5))),
             Kind::Chat if m.owner || m.moderator => (Color32::from_rgb(0x16, 0x22, 0x44), Some(Color32::from_rgb(0x4d, 0x8d, 0xff))),
             Kind::Chat => (if i % 2 == 0 { BG } else { ROW_ALT }, None),
             }
@@ -663,6 +745,7 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(BG).inner_margin(Margin::symmetric(8, 6)))
             .show(ui, |ui| {
+                self.alert_banner(ui);
                 if self.show_settings {
                     egui::ScrollArea::vertical()
                         .id_salt("settings")
@@ -678,6 +761,9 @@ impl eframe::App for App {
 
 impl Drop for App {
     fn drop(&mut self) {
+        if let Some(s) = &self.sub_watch {
+            s.store(true, Ordering::Relaxed);
+        }
         tiktok::stop(&self.tt_child);
         if let Some(s) = &self.yt_stop {
             s.store(true, Ordering::Relaxed);
@@ -789,6 +875,20 @@ fn name_color(name: &str) -> Color32 {
     PALETTE[(h % PALETTE.len() as u32) as usize]
 }
 
+/// Bunyi notifikasi singkat (Windows).
+fn play_alert_sound() {
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn MessageBeep(kind: u32) -> i32;
+        }
+        unsafe {
+            MessageBeep(0x40); // MB_ICONASTERISK
+        }
+    }
+}
+
 /// Mode demo (`meowzoo-chat.exe --demo`): chat palsu untuk mencoba tampilan.
 fn start_demo(hub: Hub) {
     std::thread::spawn(move || {
@@ -818,6 +918,9 @@ fn start_demo(hub: Hub) {
                 m.moderator = true;
             } else if r < 30 {
                 m.member = true;
+            }
+            if i % 17 == 0 {
+                hub.chat(ChatMsg::new(Platform::Youtube, Kind::Subscribe, "RobloxKing99", "baru subscribe! 🔔"));
             }
             if i % 9 == 0 {
                 m = ChatMsg::new(Platform::Youtube, Kind::Chat, "Nightbot", "Mau mabar atau request game? Ketik !request nama_game 🎮");

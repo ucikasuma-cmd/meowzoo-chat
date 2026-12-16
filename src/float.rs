@@ -123,6 +123,7 @@ impl App {
                     ctx.request_repaint_after(Duration::from_millis(500));
                 }
 
+                self.alert_banner(ui);
                 let alpha = self.cfg.float_opacity;
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
@@ -221,6 +222,7 @@ fn float_row(ui: &mut egui::Ui, m: &ChatMsg, alpha: f32, logo: Option<&egui::Tex
         Kind::Donation => Color32::from_rgba_unmultiplied(70, 52, 10, a.max(60)),
         Kind::Member => Color32::from_rgba_unmultiplied(18, 60, 36, a.max(60)),
         Kind::Follow => Color32::from_rgba_unmultiplied(14, 48, 60, a.max(60)),
+        Kind::Subscribe => Color32::from_rgba_unmultiplied(80, 20, 50, a.max(60)),
         Kind::Chat => Color32::from_rgba_unmultiplied(14, 16, 24, a),
     };
     egui::Frame::new()
