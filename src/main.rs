@@ -89,6 +89,7 @@ struct App {
     // Notifikasi
     alert: Option<(ChatMsg, std::time::Instant)>,
     sub_watch: Option<Arc<AtomicBool>>,
+    yt_live: Arc<AtomicBool>,
 }
 
 impl App {
@@ -143,6 +144,7 @@ impl App {
             synced_bots: String::new(),
             alert: None,
             sub_watch: None,
+            yt_live: Arc::new(AtomicBool::new(false)),
         };
         if start_float {
             app.enter_float(&cc.egui_ctx);
@@ -211,6 +213,9 @@ impl App {
                     }
                 }
                 Event::Status(p, s, info) => {
+                    if p == Platform::Youtube {
+                        self.yt_live.store(s == ConnState::Live, Ordering::Relaxed);
+                    }
                     let ps = self.ps(p);
                     ps.state = s;
                     ps.info = info;
@@ -276,6 +281,7 @@ impl App {
                 self.cfg.youtube_client_secret.trim().to_string(),
                 self.cfg.youtube_refresh_token.clone(),
                 self.yt_token.clone(),
+                self.yt_live.clone(),
             ));
         }
     }
@@ -545,7 +551,7 @@ impl App {
                 if before != self.cfg.notify_yt_subs {
                     self.restart_sub_watch();
                 }
-                ui.label(RichText::new("Dicek tiap 60 detik. Hanya subscriber yang langganannya tidak disembunyikan (publik) yang terdeteksi.").color(MUTED).size(11.0));
+                ui.label(RichText::new("Hemat kuota: dicek tiap 12 detik saat live, tiap 10 menit saat tidak live. Hanya subscriber yang langganannya tidak disembunyikan (publik) yang terdeteksi.").color(MUTED).size(11.0));
                 ui.checkbox(&mut self.cfg.notify_tt_follow, "Follower baru TikTok (subscribe TikTok selalu dinotifikasi)");
                 ui.checkbox(&mut self.cfg.notify_sound, "Bunyi notifikasi");
                 ui.checkbox(&mut self.cfg.notify_overlay, "Tampilkan alert besar di overlay OBS (dilihat penonton)");

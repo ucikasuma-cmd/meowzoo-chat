@@ -14,6 +14,10 @@ const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 /// access token sementara + kapan kedaluwarsa
 pub type TokenCache = Arc<Mutex<Option<(String, Instant)>>>;
 
+/// Jeda cek subscriber saat live / saat tidak live
+const LIVE_INTERVAL: Duration = Duration::from_secs(12);
+const IDLE_INTERVAL: Duration = Duration::from_secs(600);
+
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
@@ -249,9 +253,17 @@ pub fn send(hub: Hub, a: SendArgs, cache: TokenCache) {
     });
 }
 
-/// Pantau subscriber baru channel (butuh login Google). Cek setiap 60 detik,
-/// 1 kuota API per cek. Hanya subscriber yang langganannya publik yang terlihat.
-pub fn watch_subscribers(hub: Hub, client_id: String, client_secret: String, refresh: String, cache: TokenCache) -> Arc<AtomicBool> {
+/// Pantau subscriber baru channel (butuh login Google). 1 kuota API per cek.
+/// Hemat kuota: cek tiap 12 detik hanya saat YouTube sedang live, selain itu tiap 10 menit.
+/// Hanya subscriber yang langganannya publik yang terlihat.
+pub fn watch_subscribers(
+    hub: Hub,
+    client_id: String,
+    client_secret: String,
+    refresh: String,
+    cache: TokenCache,
+    live: Arc<AtomicBool>,
+) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
     std::thread::spawn(move || {
@@ -299,8 +311,15 @@ pub fn watch_subscribers(hub: Hub, client_id: String, client_secret: String, ref
                 }
                 Err(_) => {}
             }
-            let end = Instant::now() + Duration::from_secs(60);
-            while Instant::now() < end && !flag.load(Ordering::Relaxed) {
+            let checked = Instant::now();
+            loop {
+                if flag.load(Ordering::Relaxed) {
+                    break;
+                }
+                let interval = if live.load(Ordering::Relaxed) { LIVE_INTERVAL } else { IDLE_INTERVAL };
+                if checked.elapsed() >= interval {
+                    break;
+                }
                 std::thread::sleep(Duration::from_millis(300));
             }
         }
