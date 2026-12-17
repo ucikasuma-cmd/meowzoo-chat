@@ -551,7 +551,7 @@ impl App {
                 if before != self.cfg.notify_yt_subs {
                     self.restart_sub_watch();
                 }
-                ui.label(RichText::new("Hemat kuota: dicek tiap 12 detik saat live, tiap 10 menit saat tidak live. Hanya subscriber yang langganannya tidak disembunyikan (publik) yang terdeteksi.").color(MUTED).size(11.0));
+                ui.label(RichText::new("Dicek tiap 12 detik hanya saat live (tidak live = 0 kuota). Hanya subscriber yang langganannya tidak disembunyikan (publik) yang terdeteksi.").color(MUTED).size(11.0));
                 ui.checkbox(&mut self.cfg.notify_tt_follow, "Follower baru TikTok (subscribe TikTok selalu dinotifikasi)");
                 ui.checkbox(&mut self.cfg.notify_sound, "Bunyi notifikasi");
                 ui.checkbox(&mut self.cfg.notify_overlay, "Tampilkan alert besar di overlay OBS (dilihat penonton)");

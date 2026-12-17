@@ -14,9 +14,8 @@ const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 /// access token sementara + kapan kedaluwarsa
 pub type TokenCache = Arc<Mutex<Option<(String, Instant)>>>;
 
-/// Jeda cek subscriber saat live / saat tidak live
+/// Jeda cek subscriber saat live. Saat tidak live tidak ada pengecekan sama sekali.
 const LIVE_INTERVAL: Duration = Duration::from_secs(12);
-const IDLE_INTERVAL: Duration = Duration::from_secs(600);
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
@@ -254,7 +253,7 @@ pub fn send(hub: Hub, a: SendArgs, cache: TokenCache) {
 }
 
 /// Pantau subscriber baru channel (butuh login Google). 1 kuota API per cek.
-/// Hemat kuota: cek tiap 12 detik hanya saat YouTube sedang live, selain itu tiap 10 menit.
+/// Hemat kuota: cek tiap 12 detik hanya saat YouTube sedang live; saat tidak live 0 kuota.
 /// Hanya subscriber yang langganannya publik yang terlihat.
 pub fn watch_subscribers(
     hub: Hub,
@@ -272,6 +271,14 @@ pub fn watch_subscribers(
         let mut first = true;
         let mut warned = false;
         while !flag.load(Ordering::Relaxed) {
+            // Tidak live: tunggu saja tanpa memakai kuota
+            if !live.load(Ordering::Relaxed) {
+                // live berikutnya mulai dari daftar baru (tidak memunculkan subscriber lama)
+                first = true;
+                seen.clear();
+                std::thread::sleep(Duration::from_millis(500));
+                continue;
+            }
             let r = (|| -> Result<Vec<(String, String)>, String> {
                 let tok = access_token(&agent, &client_id, &client_secret, &refresh, &cache)?;
                 let mut resp = agent
@@ -316,8 +323,7 @@ pub fn watch_subscribers(
                 if flag.load(Ordering::Relaxed) {
                     break;
                 }
-                let interval = if live.load(Ordering::Relaxed) { LIVE_INTERVAL } else { IDLE_INTERVAL };
-                if checked.elapsed() >= interval {
+                if checked.elapsed() >= LIVE_INTERVAL || !live.load(Ordering::Relaxed) {
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(300));
