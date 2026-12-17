@@ -8,6 +8,9 @@ on:
 permissions:
   contents: write   # untuk membuat Release (link download tanpa login)
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -53,3 +56,14 @@ jobs:
           body: ${{ github.event.head_commit.message }}
           files: Meowzoo-Chat-Windows.zip
           make_latest: true
+
+      # Simpan juga hasil build di branch "build" supaya bisa diambil lewat git
+      - name: Simpan hasil ke branch build
+        shell: bash
+        run: |
+          cd dist
+          git init -q
+          git checkout -q -b build
+          git add -A
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Build ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" build
