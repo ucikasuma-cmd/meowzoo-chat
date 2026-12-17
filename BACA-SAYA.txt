@@ -111,3 +111,9 @@ NOTIFIKASI SUBSCRIBER / FOLLOWER
   - Muncul sebagai banner besar di aplikasi + bunyi, dan alert animasi di overlay OBS.
   - Atur di ⚙ → Notifikasi. Tombol "Tes notifikasi" untuk mencoba.
   - Overlay tanpa alert: http://localhost:3000/?alerts=0
+
+UPDATE OTOMATIS
+  Double-click update.bat di folder aplikasi: versi terbaru diunduh dari GitHub
+  (tanpa perlu login), dipasang, lalu aplikasinya dibuka lagi. config.json tetap aman.
+  Link download versi terbaru (tanpa login):
+  https://github.com/ucikasuma-cmd/meowzoo-chat/releases/latest/download/Meowzoo-Chat-Windows.zip

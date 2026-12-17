@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write   # untuk membuat Release (link download tanpa login)
+
 jobs:
   build:
     runs-on: windows-latest
@@ -26,9 +29,27 @@ jobs:
           Copy-Item -Recurse helper dist/helper
           Copy-Item -Recurse logos dist/logos
           Copy-Item BACA-SAYA.txt dist/
+          Copy-Item update.bat dist/
 
       - name: Upload hasil build
         uses: actions/upload-artifact@v4
         with:
           name: Meowzoo-Chat-Windows
           path: dist/
+
+      - name: Zip untuk Release
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: Compress-Archive -Path dist/* -DestinationPath Meowzoo-Chat-Windows.zip
+
+      # Link tetap tanpa login:
+      # https://github.com/<user>/<repo>/releases/latest/download/Meowzoo-Chat-Windows.zip
+      - name: Terbitkan Release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Meowzoo Chat build ${{ github.run_number }}
+          body: ${{ github.event.head_commit.message }}
+          files: Meowzoo-Chat-Windows.zip
+          make_latest: true
