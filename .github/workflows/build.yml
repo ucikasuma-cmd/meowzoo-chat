@@ -8,9 +8,6 @@ on:
 permissions:
   contents: write   # untuk membuat Release (link download tanpa login)
 
-permissions:
-  contents: write
-
 jobs:
   build:
     runs-on: windows-latest
