@@ -13,8 +13,21 @@ function log(...a) {
     fs.appendFileSync(LOG, `[${new Date().toLocaleString('id-ID')}] ${a.join(' ')}\n`);
   } catch {}
 }
+// Ringkas objek event: buang gambar/url, BigInt jadi teks
+function dump(obj) {
+  try {
+    return JSON.stringify(obj, (k, v) => {
+      if (typeof v === 'bigint') return v.toString();
+      if (/image|url|avatar|picture|badge|background/i.test(k)) return undefined;
+      if (v instanceof Uint8Array) return `<${v.length} byte>`;
+      return v;
+    }).slice(0, 3000);
+  } catch (e) { return 'gagal dump: ' + e; }
+}
+// Semua jenis event mentah yang masuk (nama + jumlah), untuk melihat komentar lewat jalur lain
+const rawTypes = {};
 const counts = { chat: 0, emptyChat: 0, gift: 0, follow: 0, viewers: 0 };
-setInterval(() => log('hitungan event:', JSON.stringify(counts)), 60_000).unref();
+setInterval(() => log('hitungan event:', JSON.stringify(counts), 'jenis mentah:', JSON.stringify(rawTypes)), 60_000).unref();
 
 const username = (process.argv[2] || '').replace('@', '').trim();
 const eulerKey = process.argv[3] || '';
@@ -47,6 +60,8 @@ function connect() {
   conn.on(WebcastEvent.CHAT, d => {
     counts.chat++;
     let text = d.comment || '';
+    // Simpan contoh data mentah untuk diagnosa (10 komentar pertama + yang kosong)
+    if (counts.chat <= 10 || !text.trim()) log('chat-mentah', dump(d));
     // Komentar yang isinya hanya stiker/emote: comment kosong
     if (!text.trim()) {
       counts.emptyChat++;
@@ -70,6 +85,7 @@ function connect() {
   if (WebcastEvent.SUB_NOTIFY) conn.on(WebcastEvent.SUB_NOTIFY, d => out({ t: 'sub', name: nameOf(d.user) }));
   conn.on(WebcastEvent.ROOM_USER, d => { counts.viewers++; if (d.viewerCount != null) out({ t: 'viewers', count: Number(d.viewerCount) }); });
   conn.on('error', e => log('error:', String(e?.message || e)));
+  conn.on('rawData', (type) => { rawTypes[type] = (rawTypes[type] || 0) + 1; });
   conn.on(WebcastEvent.STREAM_END, () => { status('off', 'Live TikTok berakhir'); retry = setTimeout(connect, 30000); });
   conn.on('disconnected', () => { status('error', 'Terputus, menyambung ulang 15 detik...'); clearTimeout(retry); retry = setTimeout(connect, 15000); });
 
