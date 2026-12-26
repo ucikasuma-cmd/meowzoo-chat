@@ -3,6 +3,18 @@
 // Output: satu baris JSON per event di stdout.
 import { TikTokLiveConnection, WebcastEvent } from 'tiktok-live-connector';
 import readline from 'node:readline';
+import fs from 'node:fs';
+
+// Catatan diagnosa ringan di helper/tiktok-log.txt (dibersihkan kalau > 200 KB)
+const LOG = new URL('./tiktok-log.txt', import.meta.url);
+function log(...a) {
+  try {
+    if (fs.existsSync(LOG) && fs.statSync(LOG).size > 200_000) fs.writeFileSync(LOG, '');
+    fs.appendFileSync(LOG, `[${new Date().toLocaleString('id-ID')}] ${a.join(' ')}\n`);
+  } catch {}
+}
+const counts = { chat: 0, emptyChat: 0, gift: 0, follow: 0, viewers: 0 };
+setInterval(() => log('hitungan event:', JSON.stringify(counts)), 60_000).unref();
 
 const username = (process.argv[2] || '').replace('@', '').trim();
 const eulerKey = process.argv[3] || '';
@@ -11,7 +23,7 @@ const sessionId = (process.env.TIKTOK_SESSION_ID || '').trim();
 const targetIdc = (process.env.TIKTOK_TARGET_IDC || '').trim();
 const canSend = !!(sessionId && targetIdc && eulerKey);
 const out = obj => process.stdout.write(JSON.stringify(obj) + '\n');
-const status = (state, info = '') => out({ t: 'status', state, info });
+const status = (state, info = '') => { log('status', state, info); out({ t: 'status', state, info }); };
 const nameOf = u => u?.nickname || u?.uniqueId || 'Penonton';
 
 if (!username) { status('error', 'Username kosong'); process.exit(1); }
@@ -32,25 +44,40 @@ function connect() {
     enableExtendedGiftInfo: true,
   });
 
-  conn.on(WebcastEvent.CHAT, d => out({
-    t: 'chat', name: nameOf(d.user), text: d.comment || '',
+  conn.on(WebcastEvent.CHAT, d => {
+    counts.chat++;
+    let text = d.comment || '';
+    // Komentar yang isinya hanya stiker/emote: comment kosong
+    if (!text.trim()) {
+      counts.emptyChat++;
+      text = (d.emotes && d.emotes.length) ? '[stiker]' : '';
+    }
+    if (!text) return;
+    out({
+    t: 'chat', name: nameOf(d.user), text,
     mod: !!d.userIdentity?.isModeratorOfAnchor,
     host: !!d.userIdentity?.isAnchor,
     sub: !!d.userIdentity?.isSubscriberOfAnchor,
-  }));
+  });
+  });
   conn.on(WebcastEvent.GIFT, d => {
     // Gift beruntun: kirim saat streak selesai saja
     if (d.giftDetails?.giftType === 1 && !d.repeatEnd) return;
+    counts.gift++;
     out({ t: 'gift', name: nameOf(d.user), gift: d.giftDetails?.giftName || d.extendedGiftInfo?.name || 'Gift', count: d.repeatCount || 1 });
   });
-  conn.on(WebcastEvent.FOLLOW, d => out({ t: 'follow', name: nameOf(d.user) }));
+  conn.on(WebcastEvent.FOLLOW, d => { counts.follow++; out({ t: 'follow', name: nameOf(d.user) }); });
   if (WebcastEvent.SUB_NOTIFY) conn.on(WebcastEvent.SUB_NOTIFY, d => out({ t: 'sub', name: nameOf(d.user) }));
-  conn.on(WebcastEvent.ROOM_USER, d => { if (d.viewerCount != null) out({ t: 'viewers', count: Number(d.viewerCount) }); });
+  conn.on(WebcastEvent.ROOM_USER, d => { counts.viewers++; if (d.viewerCount != null) out({ t: 'viewers', count: Number(d.viewerCount) }); });
+  conn.on('error', e => log('error:', String(e?.message || e)));
   conn.on(WebcastEvent.STREAM_END, () => { status('off', 'Live TikTok berakhir'); retry = setTimeout(connect, 30000); });
   conn.on('disconnected', () => { status('error', 'Terputus, menyambung ulang 15 detik...'); clearTimeout(retry); retry = setTimeout(connect, 15000); });
 
   conn.connect()
-    .then(state => status('live', `Tersambung ke @${username}`))
+    .then(state => {
+      log('tersambung, roomId', state?.roomId, 'websocket:', String(conn?.isConnected), 'upgrade:', String(state?.upgradedToWebsocket ?? '?'));
+      status('live', `Tersambung ke @${username}`);
+    })
     .catch(e => {
       const offline = /offline/i.test(`${e?.constructor?.name} ${e?.message}`);
       status("error", `${offline ? `@${username} belum live` : String(e?.message || e).replace(/\.+$/, "")}. Coba lagi 20 detik...`);
