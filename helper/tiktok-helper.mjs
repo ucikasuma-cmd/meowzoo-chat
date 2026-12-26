@@ -37,7 +37,7 @@ const targetIdc = (process.env.TIKTOK_TARGET_IDC || '').trim();
 const canSend = !!(sessionId && targetIdc && eulerKey);
 const out = obj => process.stdout.write(JSON.stringify(obj) + '\n');
 const status = (state, info = '') => { log('status', state, info); out({ t: 'status', state, info }); };
-const nameOf = u => u?.nickname || u?.uniqueId || 'Penonton';
+const nameOf = u => u?.nickname || u?.uniqueId || u?.displayId || 'Penonton';
 
 if (!username) { status('error', 'Username kosong'); process.exit(1); }
 
@@ -59,7 +59,8 @@ function connect() {
 
   conn.on(WebcastEvent.CHAT, d => {
     counts.chat++;
-    let text = d.comment || '';
+    // tiktok-live-connector 2.6+ memakai "content", versi lama "comment"
+    let text = d.content || d.comment || '';
     // Simpan contoh data mentah untuk diagnosa (10 komentar pertama + yang kosong)
     if (counts.chat <= 10 || !text.trim()) log('chat-mentah', dump(d));
     // Komentar yang isinya hanya stiker/emote: comment kosong
@@ -77,13 +78,14 @@ function connect() {
   });
   conn.on(WebcastEvent.GIFT, d => {
     // Gift beruntun: kirim saat streak selesai saja
-    if (d.giftDetails?.giftType === 1 && !d.repeatEnd) return;
+    const giftType = d.gift?.type ?? d.giftDetails?.giftType;
+    if (giftType === 1 && !d.repeatEnd) return;
     counts.gift++;
-    out({ t: 'gift', name: nameOf(d.user), gift: d.giftDetails?.giftName || d.extendedGiftInfo?.name || 'Gift', count: d.repeatCount || 1 });
+    out({ t: 'gift', name: nameOf(d.user), gift: d.gift?.name || d.giftDetails?.giftName || d.extendedGiftInfo?.name || 'Gift', count: d.repeatCount || 1 });
   });
   conn.on(WebcastEvent.FOLLOW, d => { counts.follow++; out({ t: 'follow', name: nameOf(d.user) }); });
   if (WebcastEvent.SUB_NOTIFY) conn.on(WebcastEvent.SUB_NOTIFY, d => out({ t: 'sub', name: nameOf(d.user) }));
-  conn.on(WebcastEvent.ROOM_USER, d => { counts.viewers++; if (d.viewerCount != null) out({ t: 'viewers', count: Number(d.viewerCount) }); });
+  conn.on(WebcastEvent.ROOM_USER, d => { counts.viewers++; const n = Number(d.total ?? d.viewerCount); if (Number.isFinite(n) && n >= 0) out({ t: 'viewers', count: n }); });
   conn.on('error', e => log('error:', String(e?.message || e)));
   conn.on('rawData', (type) => { rawTypes[type] = (rawTypes[type] || 0) + 1; });
   conn.on(WebcastEvent.STREAM_END, () => { status('off', 'Live TikTok berakhir'); retry = setTimeout(connect, 30000); });
