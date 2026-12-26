@@ -1,0 +1,9 @@
+Taruh file logo resmi di folder ini dengan nama persis:
+
+  youtube.png
+  tiktok.png
+
+Ambil dari halaman brand resmi masing-masing platform (cari "YouTube brand resources"
+dan "TikTok brand guidelines"), pilih versi ikon PNG transparan berbentuk persegi.
+File ini dipakai di aplikasi dan di overlay OBS. Kalau belum ada, dipakai ikon huruf Y / T.
+Setelah menaruh logo, tutup lalu buka lagi aplikasinya.
